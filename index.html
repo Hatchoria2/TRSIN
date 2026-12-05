@@ -163,20 +163,10 @@
     #mascon-deck {
       flex: 0 0 auto;
       background: linear-gradient(180deg, #1e293b 0%, #090d16 100%);
-      border-top: 3px solid #475569;
+      border-top: 2px solid #475569;
       box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.85);
-      padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+      padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
       z-index: 20;
-    }
-
-    .mascon-header {
-      max-width: 860px;
-      margin: 0 auto 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: #94a3b8;
     }
 
     .notch-grid {
@@ -460,10 +450,6 @@
 
     <!-- 8段階ワンハンドルマスコン操作バー（B4〜B1・N・P1〜P3） -->
     <div id="mascon-deck">
-      <div class="mascon-header">
-        <span>ONE-HANDLE MASCON // [↓/S] ブレーキ側へ ・ [N/Space] 惰行(N) ・ [↑/W] 力行側へ</span>
-        <span id="stop-count-hud" style="color: #34d399; font-weight: bold;">停車成功: 0 駅</span>
-      </div>
       <div class="notch-grid" id="notch-grid">
         <button type="button" class="notch-btn" data-notch="-4">B4<span class="notch-sub">最大制動</span></button>
         <button type="button" class="notch-btn" data-notch="-3">B3<span class="notch-sub">強制動</span></button>
@@ -652,7 +638,6 @@
         this.speedDisplay = document.getElementById("speed-display");
         this.distanceDisplay = document.getElementById("distance-display");
         this.throttleStatusHud = document.getElementById("throttle-status-hud");
-        this.stopCountHud = document.getElementById("stop-count-hud");
         this.statusBanner = document.getElementById("status-banner");
         this.feedbackFlash = document.getElementById("feedback-flash");
         this.notchButtons = Array.from(document.querySelectorAll(".notch-btn"));
@@ -1269,10 +1254,6 @@
           serviceTag.style.color = "#34d399";
         }
 
-        if (this.stopCountHud) {
-          this.stopCountHud.textContent = "停車成功: 0 駅";
-        }
-
         this.startModal.classList.add("hidden");
 
         this.updateHUD();
@@ -1361,9 +1342,6 @@
               this.stationHandled = true;
               this.speed = 0;
               this.stopSuccessCount += 1;
-              if (this.stopCountHud) {
-                this.stopCountHud.textContent = `停車成功: ${this.stopSuccessCount} 駅`;
-              }
               const errorMeters = Math.abs(distToStation).toFixed(1);
               this.sound.playCorrect(this.stopSuccessCount);
               this.triggerFlash("rgba(16, 185, 129, 0.35)");
@@ -1609,6 +1587,49 @@
 
           sleeper.position.set(x, 0.02, relZ);
           sleeper.rotation.set(0, yaw, localCant, "YXZ");
+        });
+
+        // 3. 門型架線柱・沿線の樹木・ビル群・鉄橋トラスのスクロール＆カーブ配置
+        this.gantries.forEach((g) => {
+          let relZ = (g.userData.baseZ + this.worldZ) % depth;
+          if (relZ > 0) relZ -= depth;
+          const dist = -relZ;
+          const { x, yaw } = this.getCurveAtDistance(dist);
+          g.position.set(x, 0, relZ);
+          g.rotation.set(0, yaw, 0);
+        });
+
+        this.trees.forEach((t) => {
+          if (!t.visible) return;
+          let relZ = (t.userData.baseZ + this.worldZ) % depth;
+          if (relZ > 0) relZ -= depth;
+          const dist = -relZ;
+          const { x, yaw } = this.getCurveAtDistance(dist);
+          const nx = Math.cos(yaw);
+          const nz = -Math.sin(yaw);
+          t.position.set(x + nx * t.userData.lateralOffset, -0.25, relZ + nz * t.userData.lateralOffset);
+        });
+
+        this.buildings.forEach((b) => {
+          if (!b.visible) return;
+          let relZ = (b.userData.baseZ + this.worldZ) % depth;
+          if (relZ > 0) relZ -= depth;
+          const dist = -relZ;
+          const { x, yaw } = this.getCurveAtDistance(dist);
+          const nx = Math.cos(yaw);
+          const nz = -Math.sin(yaw);
+          b.position.set(x + nx * b.userData.lateralOffset, b.userData.halfHeight - 0.25, relZ + nz * b.userData.lateralOffset);
+          b.rotation.set(0, yaw, 0);
+        });
+
+        this.bridgeTrusses.forEach((tr) => {
+          if (!tr.visible) return;
+          let relZ = (tr.userData.baseZ + this.worldZ) % depth;
+          if (relZ > 0) relZ -= depth;
+          const dist = -relZ;
+          const { x, yaw } = this.getCurveAtDistance(dist);
+          tr.position.set(x, 0, relZ);
+          tr.rotation.set(0, yaw, 0);
         });
 
         // 4D. 3D駅プラットホーム＆停止位置目標の配置（連続曲線リボンジオメトリでカーブ駅を滑らかに描画）
