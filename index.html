@@ -846,21 +846,361 @@
         this.jointAccumulator = 0;
         this.nextStationIndex = 1;
         this.stationHandled = false;
-        this.setThrottleMode("coast");
+        this.stationInterval = 1500;
+        this.stationNames = ["あおぞら駅", "みどりヶ丘駅", "しんみなと駅", "うみかぜ駅", "あかつき中央駅", "やまびこ駅"];
+        this.currentCurve = 0;
+        this.currentCant = 0;
+        this.pendulumTilt = 0;
+        this.currentBiome = "forest";
 
-        const serviceTag = document.getElementById("service-tag");
-        if (this.serviceType === "express") {
-          serviceTag.textContent = "[特急]";
-          serviceTag.style.color = "#fbbf24";
-        } else {
-          serviceTag.textContent = "[普通]";
-          serviceTag.style.color = "#34d399";
+        this.bindEvents();
+        this.initThreeScene();
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      /**
+       * Three.js 3Dシーンの初期化
+       */
+      initThreeScene() {
+        const container = document.getElementById("windshield-area");
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x7dd3fc);
+        this.scene.fog = new THREE.Fog(0xbae6fd, 60, 260);
+
+        this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 320);
+        this.camera.position.set(0, 2.32, 0);
+
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+        this.renderer.setSize(w, h);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+        // 環境光・太陽光
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3f6212, 0.95);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+        dirLight.position.set(45, 90, 35);
+        this.scene.add(dirLight);
+
+        // レール用プロシージャル環境反射マップ（金属光沢用）
+        const envCanvas = document.createElement("canvas");
+        envCanvas.width = 256;
+        envCanvas.height = 128;
+        const eCtx = envCanvas.getContext("2d");
+        const grad = eCtx.createLinearGradient(0, 0, 0, 128);
+        grad.addColorStop(0.0, "#ffffff");
+        grad.addColorStop(0.35, "#bae6fd");
+        grad.addColorStop(0.5, "#f8fafc");
+        grad.addColorStop(0.55, "#334155");
+        grad.addColorStop(1.0, "#1e293b");
+        eCtx.fillStyle = grad;
+        eCtx.fillRect(0, 0, 256, 128);
+        const envTex = new THREE.CanvasTexture(envCanvas);
+        envTex.mapping = THREE.EquirectangularReflectionMapping;
+
+        // 大地メッシュ
+        const groundGeo = new THREE.PlaneGeometry(1400, 1400);
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 });
+        this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        this.groundMesh.rotation.x = -Math.PI / 2;
+        this.groundMesh.position.set(0, -0.25, -200);
+        this.scene.add(this.groundMesh);
+
+        // 海・川メッシュ（海岸・鉄橋エリア用）
+        const waterGeo = new THREE.PlaneGeometry(1200, 1400);
+        const waterMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+        this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        this.waterMesh.rotation.x = -Math.PI / 2;
+        this.waterMesh.visible = false;
+        this.scene.add(this.waterMesh);
+
+        // 遠景の山並み
+        const mountainMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+        for (let i = 0; i < 18; i++) {
+          const mRadius = 35 + (i % 5) * 18;
+          const mHeight = 35 + (i % 4) * 22;
+          const mGeo = new THREE.ConeGeometry(mRadius, mHeight, 6);
+          const mMesh = new THREE.Mesh(mGeo, mountainMat);
+          const angle = (i / 18) * Math.PI - Math.PI / 2;
+          mMesh.position.set(Math.sin(angle) * 210, mHeight * 0.45 - 2, -Math.cos(angle) * 210 - 30);
+          this.scene.add(mMesh);
         }
 
-        this.startModal.classList.add("hidden");
+        // 3D雲
+        this.clouds = [];
+        const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+        for (let i = 0; i < 14; i++) {
+          const cGroup = new THREE.Group();
+          for (let j = 0; j < 3; j++) {
+            const puff = new THREE.Mesh(new THREE.BoxGeometry(10 + j * 4, 3.2, 6), cloudMat);
+            puff.position.set((j - 1) * 6, (j % 2) * 1.2, 0);
+            cGroup.add(puff);
+          }
+          cGroup.position.set((Math.random() - 0.5) * 320, 38 + Math.random() * 18, -80 - Math.random() * 180);
+          this.scene.add(cGroup);
+          this.clouds.push(cGroup);
+        }
 
-        this.updateHUD();
-        this.showBanner(this.serviceType === "express" ? "特急 出発進行！" : "普通 出発進行！", "#34d399");
+        // 茶色い砕石（バラスト）テクスチャ
+        const bCanvas = document.createElement("canvas");
+        bCanvas.width = 256;
+        bCanvas.height = 256;
+        const bCtx = bCanvas.getContext("2d");
+        bCtx.fillStyle = "#5c4033";
+        bCtx.fillRect(0, 0, 256, 256);
+        const stoneColors = ["#4a3222", "#6e4d3b", "#3d281b", "#7c5a46", "#8c6954"];
+        for (let i = 0; i < 1800; i++) {
+          bCtx.fillStyle = stoneColors[i % stoneColors.length];
+          bCtx.fillRect(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 4, 3 + Math.random() * 4);
+        }
+        this.ballastTex = new THREE.CanvasTexture(bCanvas);
+        this.ballastTex.wrapS = THREE.RepeatWrapping;
+        this.ballastTex.wrapT = THREE.RepeatWrapping;
+        this.ballastTex.repeat.set(2, 45);
+
+        // 軌道メッシュ構築
+        this.viewDepth = 250;
+        this.trackSegments = 120;
+        this.gaugeHalf = 0.56;
+
+        // バラスト道床ジオメトリ
+        this.ballastGeo = new THREE.BufferGeometry();
+        const bVerts = new Float32Array((this.trackSegments + 1) * 2 * 3);
+        const bUvs = new Float32Array((this.trackSegments + 1) * 2 * 2);
+        const bIndices = [];
+        for (let i = 0; i <= this.trackSegments; i++) {
+          const v = i / this.trackSegments;
+          bUvs[i * 4] = 0; bUvs[i * 4 + 1] = v;
+          bUvs[i * 4 + 2] = 1; bUvs[i * 4 + 3] = v;
+          if (i < this.trackSegments) {
+            const r = i * 2;
+            bIndices.push(r, r + 1, r + 2, r + 1, r + 3, r + 2);
+          }
+        }
+        this.ballastGeo.setAttribute("position", new THREE.BufferAttribute(bVerts, 3));
+        this.ballastGeo.setAttribute("uv", new THREE.BufferAttribute(bUvs, 2));
+        this.ballastGeo.setIndex(bIndices);
+        const ballastMesh = new THREE.Mesh(this.ballastGeo, new THREE.MeshBasicMaterial({ map: this.ballastTex, side: THREE.DoubleSide }));
+        this.scene.add(ballastMesh);
+
+        // 鉄製レールジオメトリ（左・右）
+        const buildRailGeo = () => {
+          const geo = new THREE.BufferGeometry();
+          const verts = new Float32Array((this.trackSegments + 1) * 4 * 3);
+          const indices = [];
+          for (let i = 0; i < this.trackSegments; i++) {
+            const a = i * 4;
+            const b = (i + 1) * 4;
+            // 左側面・上面・右側面
+            indices.push(a, a + 1, b, a + 1, b + 1, b);
+            indices.push(a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+            indices.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
+          }
+          geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+          geo.setIndex(indices);
+          return geo;
+        };
+
+        const railMat = new THREE.MeshStandardMaterial({
+          color: 0xd1d5db,
+          metalness: 0.96,
+          roughness: 0.11,
+          envMap: envTex,
+          envMapIntensity: 1.85,
+          side: THREE.DoubleSide
+        });
+
+        this.leftRailGeo = buildRailGeo();
+        this.rightRailGeo = buildRailGeo();
+        this.scene.add(new THREE.Mesh(this.leftRailGeo, railMat));
+        this.scene.add(new THREE.Mesh(this.rightRailGeo, railMat));
+
+        // トロリ線ジオメトリ
+        this.trolleyWireGeo = new THREE.BufferGeometry();
+        const wVerts = new Float32Array((this.trackSegments + 1) * 2 * 3);
+        const wIndices = [];
+        for (let i = 0; i < this.trackSegments; i++) {
+          const r = i * 2;
+          wIndices.push(r, r + 1, r + 2, r + 1, r + 3, r + 2);
+        }
+        this.trolleyWireGeo.setAttribute("position", new THREE.BufferAttribute(wVerts, 3));
+        this.trolleyWireGeo.setIndex(wIndices);
+        this.scene.add(new THREE.Mesh(this.trolleyWireGeo, new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide })));
+
+        // 木の色の枕木＋締結プレート
+        this.sleepers = [];
+        const sleeperGeo = new THREE.BoxGeometry(2.35, 0.16, 0.28);
+        const plateGeo = new THREE.BoxGeometry(0.32, 0.05, 0.32);
+        const plateMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.8, roughness: 0.4 });
+        const sleeperCount = 260;
+        const sleeperSpacing = this.viewDepth / sleeperCount;
+        for (let i = 0; i < sleeperCount; i++) {
+          const shade = 0.85 + (i % 4) * 0.06;
+          const sMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0.45 * shade, 0.27 * shade, 0.13 * shade) });
+          const group = new THREE.Group();
+          group.add(new THREE.Mesh(sleeperGeo, sMat));
+          const pL = new THREE.Mesh(plateGeo, plateMat);
+          pL.position.set(-this.gaugeHalf, 0.08, 0);
+          const pR = new THREE.Mesh(plateGeo, plateMat);
+          pR.position.set(this.gaugeHalf, 0.08, 0);
+          group.add(pL, pR);
+          group.userData.baseZ = -i * sleeperSpacing;
+          this.scene.add(group);
+          this.sleepers.push(group);
+        }
+
+        // 門型架線柱
+        this.gantries = [];
+        const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+        const poleGeo = new THREE.BoxGeometry(0.24, 6.2, 0.24);
+        const beamGeo = new THREE.BoxGeometry(5.6, 0.22, 0.22);
+        for (let i = 0; i < 8; i++) {
+          const g = new THREE.Group();
+          const leftP = new THREE.Mesh(poleGeo, poleMat);
+          leftP.position.set(-2.6, 3.0, 0);
+          const rightP = new THREE.Mesh(poleGeo, poleMat);
+          rightP.position.set(2.6, 3.0, 0);
+          const topB = new THREE.Mesh(beamGeo, poleMat);
+          topB.position.set(0, 5.7, 0);
+          g.add(leftP, rightP, topB);
+          g.userData.baseZ = -i * (this.viewDepth / 8);
+          this.scene.add(g);
+          this.gantries.push(g);
+        }
+
+        // 沿線の樹木（森林・海岸エリア）
+        this.trees = [];
+        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
+        const foliageMat1 = new THREE.MeshLambertMaterial({ color: 0x15803d });
+        const foliageMat2 = new THREE.MeshLambertMaterial({ color: 0x166534 });
+        for (let i = 0; i < 65; i++) {
+          const tGroup = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.2, 6), trunkMat);
+          trunk.position.y = 1.1;
+          const isCone = i % 2 === 0;
+          const crown = isCone
+            ? new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.4, 7), foliageMat1)
+            : new THREE.Mesh(new THREE.DodecahedronGeometry(1.9, 0), foliageMat2);
+          crown.position.y = isCone ? 3.8 : 3.2;
+          tGroup.add(trunk, crown);
+          const side = i % 2 === 0 ? -1 : 1;
+          tGroup.userData = {
+            baseZ: -Math.random() * this.viewDepth,
+            lateralOffset: side * (5.5 + Math.random() * 26),
+            side
+          };
+          this.scene.add(tGroup);
+          this.trees.push(tGroup);
+        }
+
+        // 市街地エリア用ビル群
+        this.buildings = [];
+        const bColors = [0x94a3b8, 0x64748b, 0xcbd5e1, 0x475569];
+        for (let i = 0; i < 40; i++) {
+          const h = 8 + (i % 5) * 6;
+          const bMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(6 + (i % 3) * 2, h, 7),
+            new THREE.MeshLambertMaterial({ color: bColors[i % bColors.length] })
+          );
+          const side = i % 2 === 0 ? -1 : 1;
+          bMesh.userData = {
+            baseZ: -i * (this.viewDepth / 40),
+            lateralOffset: side * (9.5 + (i % 4) * 5),
+            halfHeight: h / 2
+          };
+          bMesh.visible = false;
+          this.scene.add(bMesh);
+          this.buildings.push(bMesh);
+        }
+
+        // 赤い鉄橋トラス（鉄橋エリア用）
+        this.bridgeTrusses = [];
+        const redIronMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+        for (let i = 0; i < 16; i++) {
+          const trGroup = new THREE.Group();
+          const lPost = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.4, 0.28), redIronMat);
+          lPost.position.set(-2.3, 2.7, 0);
+          const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.4, 0.28), redIronMat);
+          rPost.position.set(2.3, 2.7, 0);
+          const topBar = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.28, 0.28), redIronMat);
+          topBar.position.set(0, 5.3, 0);
+          trGroup.add(lPost, rPost, topBar);
+          trGroup.userData.baseZ = -i * (this.viewDepth / 16);
+          trGroup.visible = false;
+          this.scene.add(trGroup);
+          this.bridgeTrusses.push(trGroup);
+        }
+
+        // 3D駅プラットホーム＆停止位置目標
+        this.stationGroup = new THREE.Group();
+        const platMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2, 1.15, 75),
+          new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+        );
+        platMesh.position.set(-3.4, 0.55, 25);
+        const yellowLine = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 1.18, 75),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        yellowLine.position.set(-1.45, 0.56, 25);
+        const stopSignPole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6),
+          new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+        );
+        stopSignPole.position.set(-1.55, 1.3, 0);
+        const stopSignBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.65, 0.08),
+          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+        );
+        stopSignBoard.position.set(-1.55, 2.2, 0);
+        stopSignBoard.rotation.z = Math.PI / 4;
+        this.stationGroup.add(platMesh, yellowLine, stopSignPole, stopSignBoard);
+        this.stationGroup.visible = false;
+        this.scene.add(this.stationGroup);
+
+        // 高速時スピードパーティクル
+        const pCount = 120;
+        const pVerts = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount * 3; i += 3) {
+          pVerts[i] = (Math.random() - 0.5) * 14;
+          pVerts[i + 1] = 0.5 + Math.random() * 5.5;
+          pVerts[i + 2] = -Math.random() * 90;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(pVerts, 3));
+        const pMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0 });
+        this.speedParticles = new THREE.Points(pGeo, pMat);
+        this.scene.add(this.speedParticles);
+
+        // リサイズ対応
+        window.addEventListener("resize", () => {
+          const nw = container.clientWidth || window.innerWidth;
+          const nh = container.clientHeight || window.innerHeight;
+          this.camera.aspect = nw / nh;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(nw, nh);
+        });
+      }
+
+      /**
+       * 前方距離 dist (m) におけるS字カーブの横オフセットと接線角を計算
+       */
+      getCurveAtDistance(dist) {
+        const steps = 16;
+        const stepSize = dist / steps;
+        let x = 0;
+        let yaw = 0;
+        for (let s = 0; s < steps; s++) {
+          const zAt = this.worldZ + s * stepSize;
+          const curv = -Math.sin(zAt * 0.014) * 0.018;
+          yaw += curv * stepSize;
+          x += Math.sin(yaw) * stepSize;
+        }
+        return { x, yaw };
       }
 
       /**
