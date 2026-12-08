@@ -393,11 +393,19 @@ const KYUSHU_LOOP_STATIONS = [
   { name: "吉塚", kana: "よしづか", line: "鹿児島本線", expressStop: true }
 ];
 
+/**
+ * Three.js 右手座標系（カメラが +Z 方向を向くとき、+X が画面左側、-X が画面右側）
+ * 厳格な左側通行配置：
+ *  x = +5.7m : 1番線（画面一番左・下り緩行/待避線 / 進行方向 +Z）
+ *  x = +2.1m : 2番線（画面左内側・下り急行本線 / 進行方向 +Z）
+ *  x = -2.1m : 3番線（画面右内側・上り急行本線 / 対向 -Z）
+ *  x = -5.7m : 4番線（画面一番右・上り緩行線 / 対向 -Z）
+ */
 const TRACK_X = {
-  DOWN_SLOW: -5.7, // 1番線（左側・下り緩行/待避）
-  DOWN_FAST: -2.1, // 2番線（左側・下り急行本線）
-  UP_FAST:    2.1, // 3番線（右側・上り急行本線）
-  UP_SLOW:    5.7  // 4番線（右側・上り緩行線）
+  DOWN_SLOW:  5.7, // 1番線（画面左側・下り緩行/待避）
+  DOWN_FAST:  2.1, // 2番線（画面左側・下り急行本線）
+  UP_FAST:   -2.1, // 3番線（画面右側・上り急行本線）
+  UP_SLOW:   -5.7  // 4番線（画面右側・上り緩行線）
 };
 
 class KyushuRailwaySim {
@@ -409,7 +417,7 @@ class KyushuRailwaySim {
     this.cameraMode = 0;
     this.doorsOpen = false;
     this.stoppedCount = 0;
-    this.lastStoppedStationIdx = 0; // 出発駅博多は初期停車済み扱い
+    this.lastStoppedStationIdx = 0;
 
     this.ribbonSegments = 320;
     this.trackSpan = 960;
@@ -466,7 +474,7 @@ class KyushuRailwaySim {
   }
 
   initTextures() {
-    // 1. 実際の砕石（バラスト石）高精細3層テクスチャ
+    // 1. リアルな3層砕石（バラスト石）テクスチャ
     const bCanvas = document.createElement('canvas');
     bCanvas.width = 512; bCanvas.height = 512;
     const bCtx = bCanvas.getContext('2d');
@@ -597,15 +605,20 @@ class KyushuRailwaySim {
     return this.trainType === 'local' || st.expressStop;
   }
 
+  /**
+   * 自線（左側通行・下り列車）のXオフセット
+   * 通常は画面左側の下り急行本線（2番線: +2.1m）を走行。
+   * 停車駅進入時は画面一番左の1番線（+5.7m）へ転線し、左側ホームにぴったり横付け停車。
+   */
   getOwnTrackOffsetX(z) {
-    const base = TRACK_X.DOWN_FAST; // -2.1m（左側通行の下り急行本線）
+    const base = TRACK_X.DOWN_FAST; // +2.1m（画面左側）
     const info = this.getStationInfoAt(z);
     if (!info) return base;
     const st = info.station;
     if (!this.isStoppingStation(st)) return base;
 
     const absDz = Math.abs(z - st.z);
-    if (absDz <= 95) return TRACK_X.DOWN_SLOW; // -5.7m（下り1番線ホーム側）
+    if (absDz <= 95) return TRACK_X.DOWN_SLOW; // +5.7m（画面一番左の1番線ホーム側）
     if (absDz < 175) {
       const t = (175 - absDz) / 80;
       const smooth = t * t * (3 - 2 * t);
@@ -614,9 +627,6 @@ class KyushuRailwaySim {
     return base;
   }
 
-  /**
-   * 連続リボンメッシュ生成（THREE.DoubleSide を明示指定して背面カリングによる消失を完全に防止）
-   */
   createRibbonMesh(material, renderOrder = 0) {
     const segs = this.ribbonSegments;
     const geo = new THREE.BufferGeometry();
@@ -629,7 +639,6 @@ class KyushuRailwaySim {
       const b = a + 1;
       const c = a + 2;
       const d = a + 3;
-      // 上向き法線になる巻き順（a -> c -> b, b -> c -> d）＋ DoubleSide で確実に描画
       indices.push(a, c, b, b, c, d);
     }
 
@@ -647,24 +656,21 @@ class KyushuRailwaySim {
   }
 
   buildTrackRibbons() {
-    // 大地（深い緑の草原・盛り土ベース）
     const groundMat = new THREE.MeshBasicMaterial({ color: 0x4b6e3c });
     this.groundRibbon = this.createRibbonMesh(groundMat, 0);
 
-    // 実際のバラスト道床（高精細砕石テクスチャが確実に表示される MeshBasicMaterial + 陰影色分け）
     const ballastTopMat = new THREE.MeshBasicMaterial({
       map: this.ballastTex
     });
     const ballastSlopeMat = new THREE.MeshBasicMaterial({
       map: this.ballastTex,
-      color: 0xaeb2b8 // 法面スロープは陰影をつけて立体的な台形断面を強調
+      color: 0xaeb2b8
     });
 
     this.ballastSlopeLeft = this.createRibbonMesh(ballastSlopeMat, 1);
     this.ballastTopMain = this.createRibbonMesh(ballastTopMat, 1);
     this.ballastSlopeRight = this.createRibbonMesh(ballastSlopeMat, 1);
 
-    // 鋼鉄レール（ダークスチール）
     const railMat = new THREE.MeshStandardMaterial({
       color: 0x7c858e,
       metalness: 0.8,
@@ -678,7 +684,6 @@ class KyushuRailwaySim {
       { l: this.createRibbonMesh(railMat, 3), r: this.createRibbonMesh(railMat, 3) }
     ];
 
-    // カテナリー架線
     const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e242b });
     this.trackWires = [
       { t: this.createRibbonMesh(wireMat, 4), m: this.createRibbonMesh(wireMat, 4) },
@@ -705,9 +710,9 @@ class KyushuRailwaySim {
     for (let i = 0; i < 24; i++) {
       const g = new THREE.Group();
       const postL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.8, 0.28), poleMat);
-      postL.position.set(-7.9, 3.7, 0);
+      postL.position.set(7.9, 3.7, 0);
       const postR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.8, 0.28), poleMat);
-      postR.position.set(7.9, 3.7, 0);
+      postR.position.set(-7.9, 3.7, 0);
       const beam = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.26, 0.24), poleMat);
       beam.position.set(0, 7.0, 0);
       g.add(postL, postR, beam);
@@ -740,7 +745,7 @@ class KyushuRailwaySim {
       }
       prop.userData = {
         slotIndex: i,
-        side: i % 2 === 0 ? -1 : 1,
+        side: i % 2 === 0 ? 1 : -1,
         offset: 18 + (i % 7) * 6.5
       };
       this.scene.add(prop);
@@ -770,7 +775,6 @@ class KyushuRailwaySim {
       };
 
       this.stations.push(stationObj);
-      // 出発地点（博多駅 seq === 0）も含めてすべての駅ホーム・駅名標を構築
       this.buildStation3D(stationObj);
       this.nextStationSeq++;
     }
@@ -832,40 +836,99 @@ class KyushuRailwaySim {
     return tex;
   }
 
+  /**
+   * 線路カーブ（getTrackCenterX / getTrackY）に完全追従するホームメッシュ生成ヘルパー
+   */
+  buildCurvedPlatformStrip(stZ, halfLen, offsetFromCenter, width, height, material) {
+    const segs = 32;
+    const geo = new THREE.BufferGeometry();
+    const positions = [];
+    const indices = [];
+
+    const xInner = offsetFromCenter - (offsetFromCenter > 0 ? width / 2 : -width / 2);
+    const xOuter = offsetFromCenter + (offsetFromCenter > 0 ? width / 2 : -width / 2);
+
+    for (let i = 0; i <= segs; i++) {
+      const z = stZ - halfLen + (i / segs) * (halfLen * 2);
+      const cx = this.getTrackCenterX(z);
+      const cy = this.getTrackY(z);
+
+      // 4頂点/断面（内側下、内側上、外側上、外側下）で立体的なホーム断面を形成
+      positions.push(
+        cx + xInner, cy - 0.1, z,
+        cx + xInner, cy + height, z,
+        cx + xOuter, cy + height, z,
+        cx + xOuter, cy - 0.1, z
+      );
+    }
+
+    for (let i = 0; i < segs; i++) {
+      const b = i * 4;
+      const n = (i + 1) * 4;
+      // 内側側面（線路側垂直壁）
+      indices.push(b + 0, n + 0, b + 1, b + 1, n + 0, n + 1);
+      // 上面（ホーム床面）
+      indices.push(b + 1, n + 1, b + 2, b + 2, n + 1, n + 2);
+      // 外側側面
+      indices.push(b + 2, n + 2, b + 3, b + 3, n + 2, n + 3);
+    }
+
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    material.side = THREE.DoubleSide;
+    return new THREE.Mesh(geo, material);
+  }
+
+  /**
+   * 線路カーブ完全追従ホーム・黄色い点字ブロック線・上屋・JR九州風駅名標・待避813系の構築
+   */
   buildStation3D(st) {
     const group = new THREE.Group();
-    const cx = this.getTrackCenterX(st.z);
-    const cy = this.getTrackY(st.z);
-    group.position.set(cx, cy, st.z);
 
     const platMat = new THREE.MeshLambertMaterial({ color: 0x9aa5b1 });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x455a64 });
 
-    // 左側（下り1番線外側 x = -8.4m）ホーム
-    const platL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.15, 165), platMat);
-    platL.position.set(-8.4, 0.55, 0);
-    const lineL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.17, 165), yellowLineMat);
-    lineL.position.set(-6.9, 0.55, 0);
-    const roofL = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 95), roofMat);
-    roofL.position.set(-8.4, 4.3, 0);
-    group.add(platL, lineL, roofL);
+    // 1. 画面左側（下り1番線 x = +5.7m の外側、中心 +8.65m、幅 3.2m -> 内端 +7.05m で車両幅2.9mと完璧な建築限界を確保）
+    const platLeft = this.buildCurvedPlatformStrip(st.z, 82, 8.65, 3.2, 1.12, platMat);
+    const lineLeft = this.buildCurvedPlatformStrip(st.z, 82, 7.25, 0.18, 1.14, yellowLineMat);
+    group.add(platLeft, lineLeft);
 
-    // 右側（上り4番線外側 x = +8.4m）ホーム
-    const platR = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.15, 165), platMat);
-    platR.position.set(8.4, 0.55, 0);
-    const lineR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.17, 165), yellowLineMat);
-    lineR.position.set(6.9, 0.55, 0);
-    const roofR = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 95), roofMat);
-    roofR.position.set(8.4, 4.3, 0);
-    group.add(platR, lineR, roofR);
+    // 2. 画面右側（上り4番線 x = -5.7m の外側、中心 -8.65m、幅 3.2m -> 内端 -7.05m）
+    const platRight = this.buildCurvedPlatformStrip(st.z, 82, -8.65, 3.2, 1.12, platMat);
+    const lineRight = this.buildCurvedPlatformStrip(st.z, 82, -7.25, 0.18, 1.14, yellowLineMat);
+    group.add(platRight, lineRight);
 
-    // JR九州風 駅名標（出発直後もすぐ見える位置 +28m にも配置）
+    // 3. カーブ追従の上屋屋根（柱付き）
+    for (let rz = -42; rz <= 42; rz += 14) {
+      const zPos = st.z + rz;
+      const cx = this.getTrackCenterX(zPos);
+      const cy = this.getTrackY(zPos);
+      const yaw = Math.atan2(this.getTrackCenterX(zPos + 1) - cx, 1);
+
+      [8.65, -8.65].forEach((sideX) => {
+        const roofSeg = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 14.2), roofMat);
+        roofSeg.position.set(cx + sideX, cy + 4.35, zPos);
+        roofSeg.rotation.y = yaw;
+
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.3, 8), roofMat);
+        pillar.position.set(cx + sideX, cy + 2.7, zPos);
+        group.add(roofSeg, pillar);
+      });
+    }
+
+    // 4. JR九州風 駅名標（カーブ後のホーム上座標に正確配置）
     const signTex = this.createJRKyushuSignTexture(st);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
     const postMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
 
-    [-25, 28].forEach((zOff) => {
+    [-24, 26].forEach((zOff) => {
+      const sz = st.z + zOff;
+      const scx = this.getTrackCenterX(sz);
+      const scy = this.getTrackY(sz);
+      const syaw = Math.atan2(this.getTrackCenterX(sz + 1) - scx, 1);
+
       const signGroup = new THREE.Group();
       const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), signMat);
       board.position.y = 2.75;
@@ -874,14 +937,21 @@ class KyushuRailwaySim {
       const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), postMat);
       p2.position.set(0.9, 1.4, 0);
       signGroup.add(board, p1, p2);
-      signGroup.position.set(-7.8, 0.55, zOff);
+      signGroup.position.set(scx + 8.1, scy + 1.1, sz);
+      signGroup.rotation.y = syaw;
       group.add(signGroup);
     });
 
-    // 特急通過駅で1番線（左側緩行・待避線 x = -5.7m）に停車待避する先行813系3両編成
+    // 5. 特急通過駅で画面左側1番線（DOWN_SLOW: +5.7m）に停車待避する先行813系3両編成
     if (st.hasLocalWaiting) {
+      const tz = st.z + 8;
+      const tcx = this.getTrackCenterX(tz);
+      const tcy = this.getTrackY(tz);
+      const tyaw = Math.atan2(this.getTrackCenterX(tz + 1) - tcx, 1);
+
       const train813 = this.create813TrainMesh(true);
-      train813.position.set(TRACK_X.DOWN_SLOW, 0.16, 8);
+      train813.position.set(tcx + TRACK_X.DOWN_SLOW, tcy + 0.16, tz);
+      train813.rotation.y = tyaw;
       train813.visible = (this.trainType === 'express');
       group.add(train813);
       st.waitingTrainMesh = train813;
@@ -1109,10 +1179,10 @@ class KyushuRailwaySim {
     };
 
     const trackOffsets = [
-      TRACK_X.DOWN_SLOW,
-      TRACK_X.DOWN_FAST,
-      TRACK_X.UP_FAST,
-      TRACK_X.UP_SLOW
+      TRACK_X.DOWN_SLOW, // +5.7m (画面左端)
+      TRACK_X.DOWN_FAST, // +2.1m (画面左内側)
+      TRACK_X.UP_FAST,   // -2.1m (画面右内側)
+      TRACK_X.UP_SLOW    // -5.7m (画面右端)
     ];
 
     for (let i = 0; i <= segs; i++) {
@@ -1120,15 +1190,15 @@ class KyushuRailwaySim {
       const cx = this.getTrackCenterX(z);
       const cy = this.getTrackY(z);
 
-      // 1. 大地（道床の底面 y = cy - 0.55 に接続）
+      // 1. 大地
       setStrip(this.groundRibbon, i, cx - 220, cy - 0.55, z, cx + 220, cy - 0.55, 24, 0.05);
 
-      // 2. 複々線4線分の台形断面バラスト道床（左側肩 -7.4m 〜 右側肩 +7.4m）
-      const leftShoulder = cx - 7.4;
-      const rightShoulder = cx + 7.4;
+      // 2. 複々線4線分の台形断面バラスト道床（左側肩 +7.4m 〜 右側肩 -7.4m）
+      const leftShoulder = cx + 7.4;
+      const rightShoulder = cx - 7.4;
       setStrip(this.ballastTopMain, i, leftShoulder, cy + 0.04, z, rightShoulder, cy + 0.04, 4.8, 0.45);
-      setStrip(this.ballastSlopeLeft, i, leftShoulder - 1.4, cy - 0.55, z, leftShoulder, cy + 0.04, 0.9, 0.45);
-      setStrip(this.ballastSlopeRight, i, rightShoulder, cy + 0.04, z, rightShoulder + 1.4, cy - 0.55, 0.9, 0.45);
+      setStrip(this.ballastSlopeLeft, i, leftShoulder + 1.4, cy - 0.55, z, leftShoulder, cy + 0.04, 0.9, 0.45);
+      setStrip(this.ballastSlopeRight, i, rightShoulder, cy + 0.04, z, rightShoulder - 1.4, cy - 0.55, 0.9, 0.45);
 
       // 3. 鋼鉄レール＆カテナリー架線
       const halfG = 0.533;
@@ -1138,8 +1208,8 @@ class KyushuRailwaySim {
 
       for (let t = 0; t < 4; t++) {
         const tx = cx + trackOffsets[t];
-        setStrip(this.trackRails[t].l, i, tx - halfG - rw, ry, z, tx - halfG + rw, ry, 1, 0.5);
-        setStrip(this.trackRails[t].r, i, tx + halfG - rw, ry, z, tx + halfG + rw, ry, 1, 0.5);
+        setStrip(this.trackRails[t].l, i, tx + halfG - rw, ry, z, tx + halfG + rw, ry, 1, 0.5);
+        setStrip(this.trackRails[t].r, i, tx - halfG - rw, ry, z, tx - halfG + rw, ry, 1, 0.5);
 
         setStrip(this.trackWires[t].t, i, tx - 0.03, cy + 5.1, z, tx + 0.03, cy + 5.1);
         setStrip(this.trackWires[t].m, i, tx - 0.03, cy + 5.65 + sag, z, tx + 0.03, cy + 5.65 + sag);
@@ -1155,7 +1225,7 @@ class KyushuRailwaySim {
       m.geometry.attributes.uv.needsUpdate = true;
     });
 
-    // 4. 木製枕木（バラスト上面 y = cy + 0.04 に半埋め込み）
+    // 4. 木製枕木
     const dummy = new THREE.Object3D();
     let instIdx = 0;
     const sleeperBaseZ = Math.floor(startZ / 0.68) * 0.68;
@@ -1202,6 +1272,7 @@ class KyushuRailwaySim {
   }
 
   updateTrafficTrains(dt) {
+    // 1. 画面右側線路（上り急行線 -2.1m / 上り緩行線 -5.7m）を手前へ走ってくる対向列車
     if (this.distance + 860 > this.nextOncomingSpawn) {
       const laneOffset = Math.random() < 0.65 ? TRACK_X.UP_FAST : TRACK_X.UP_SLOW;
       let mesh, speedKmh;
@@ -1246,6 +1317,7 @@ class KyushuRailwaySim {
       }
     }
 
+    // 2. 画面左側緩行線（1番線 +5.7m）を同方向へ走る普通列車（813系）の並走・追い抜き演出
     if (this.trainType === 'express' && this.distance + 450 > this.nextParallelSpawn) {
       const nearSt = this.getStationInfoAt(this.distance + 520);
       if (!nearSt) {
@@ -1411,7 +1483,7 @@ class KyushuRailwaySim {
     document.getElementById('grade-val').textContent = `${grade >= 0 ? '+' : ''}${grade.toFixed(1)} ‰`;
 
     const ownOff = this.getOwnTrackOffsetX(this.distance);
-    document.getElementById('track-val').textContent = ownOff < -3.5 ? '下り1番線 (左)' : '下り2番線 (左)';
+    document.getElementById('track-val').textContent = ownOff > 3.5 ? '下り1番線 (左)' : '下り2番線 (左)';
     document.getElementById('score-val').textContent = `${this.stoppedCount} 駅`;
   }
 
@@ -1556,12 +1628,10 @@ class KyushuRailwaySim {
       }
     };
 
-    // マウス操作
     track.addEventListener('mousedown', (e) => { dragging = true; updateFromClientY(e.clientY); });
     window.addEventListener('mousemove', (e) => { if (dragging) updateFromClientY(e.clientY); });
     window.addEventListener('mouseup', () => { dragging = false; });
 
-    // iPad / タッチ操作対応
     track.addEventListener('touchstart', (e) => {
       e.preventDefault();
       dragging = true;
