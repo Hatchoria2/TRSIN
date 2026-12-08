@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JR九州 運転シミュレーター（複線＋駅待避ポイント・左側通行／全駅版）</title>
+  <title>JR九州 運転シミュレーター（複線＋駅待避ポイント・左側通行／全駅・カント対応版）</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     body, html {
@@ -144,12 +144,12 @@
     }
 
     .meters-panel {
-      display: flex; align-items: center; gap: 22px;
+      display: flex; align-items: center; gap: 20px;
       background: #0c1118; border: 1px solid #2b394a; border-radius: 10px;
-      padding: 10px 24px; height: 132px;
+      padding: 10px 22px; height: 132px;
     }
     .speed-digital {
-      text-align: center; min-width: 120px;
+      text-align: center; min-width: 115px;
     }
     .speed-num {
       font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums;
@@ -165,15 +165,16 @@
     @keyframes blink { from { opacity: 1; } to { opacity: 0.55; } }
 
     .sub-gauges {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 14px;
       font-size: 12px;
     }
     .gauge-cell {
       background: #131b26; border: 1px solid #243242; border-radius: 6px;
-      padding: 6px 12px; min-width: 122px;
+      padding: 6px 12px; min-width: 138px;
     }
     .gauge-lbl { font-size: 10px; color: #7b98b5; }
-    .gauge-val { font-size: 15px; font-weight: 800; font-family: monospace; color: #e0f2f1; margin-top: 1px; }
+    .gauge-val { font-size: 14px; font-weight: 800; font-family: monospace; color: #e0f2f1; margin-top: 1px; }
+    .gauge-val.tilt-active { color: #ffd54f; }
 
     .ops-panel {
       display: flex; flex-direction: column; justify-content: space-between;
@@ -214,7 +215,7 @@
     <div class="hud-card">
       <div id="line-badge" class="line-badge">鹿児島本線（複線・左側通行）</div>
       <div id="next-station-name" class="station-title">次駅：博多（はかた）</div>
-      <div id="route-direction" class="station-sub">博多 ➔ 鹿児島中央 ➔ 大分 ➔ 小倉 ➔ 博多（全駅収録・九州環状）</div>
+      <div id="route-direction" class="station-sub">博多 ➔ 鹿児島中央 ➔ 大分 ➔ 小倉 ➔ 博多（全駅収録・急カーブ＆カント傾斜対応）</div>
     </div>
 
     <div class="hud-card mode-controls">
@@ -273,12 +274,12 @@
           <div id="grade-val" class="gauge-val">0.0 ‰</div>
         </div>
         <div class="gauge-cell">
-          <div class="gauge-lbl">在線（左側通行）</div>
-          <div id="track-val" class="gauge-val">1番線 (待避線)</div>
+          <div class="gauge-lbl">カント傾き / 曲線</div>
+          <div id="cant-val" class="gauge-val">0.0° (直線)</div>
         </div>
         <div class="gauge-cell">
-          <div class="gauge-lbl">停車実績</div>
-          <div id="score-val" class="gauge-val">0 駅</div>
+          <div class="gauge-lbl">在線 / 停車実績</div>
+          <div id="track-val" class="gauge-val">1番線 / 0駅</div>
         </div>
       </div>
     </div>
@@ -294,12 +295,8 @@
   </div>
 
 <script>
-/**
- * 九州環状ルート（鹿児島本線・日豊本線 全駅収録）
- * 博多起点 → 鹿児島本線（下り全駅）→ 鹿児島中央 → 日豊本線（上り全駅）→ 小倉 → 鹿児島本線（上り全駅）→ 博多
- */
 const KYUSHU_LOOP_STATIONS = [
-  // 鹿児島本線（博多 → 鹿児島中央 全駅：つばめ営業時の停車駅反映）
+  // 鹿児島本線（博多 → 鹿児島中央 全駅）
   { name: "博多", kana: "はかた", line: "鹿児島本線", expressStop: true },
   { name: "竹下", kana: "たけした", line: "鹿児島本線", expressStop: false },
   { name: "笹原", kana: "ささばる", line: "鹿児島本線", expressStop: false },
@@ -534,10 +531,6 @@ const KYUSHU_LOOP_STATIONS = [
   { name: "吉塚", kana: "よしづか", line: "鹿児島本線", expressStop: true }
 ];
 
-/**
- * 基本は複線（DOWN_MAIN: +2.1m, UP_MAIN: -2.1m）
- * 駅構内（前後約210m）のみ待避線（DOWN_SIDING: +5.7m, UP_SIDING: -5.7m）がポイント分岐して出現
- */
 const TRACK_X = {
   DOWN_SIDING:  5.7, // 1番線（駅構内左側待避線）
   DOWN_MAIN:    2.1, // 2番線（基本複線・左側下り本線）
@@ -556,7 +549,7 @@ class KyushuRailwaySim {
     this.stoppedCount = 0;
     this.lastStoppedStationIdx = 0;
 
-    this.ribbonSegments = 320;
+    this.ribbonSegments = 340;
     this.trackSpan = 960;
     this.stations = [];
     this.generatedUntil = 0;
@@ -597,7 +590,7 @@ class KyushuRailwaySim {
     const hemi = new THREE.HemisphereLight(0xe6f4ff, 0x4d5b49, 0.95);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff8e7, 1.0);
+    const sun = new THREE.DirectionalLight(0xfff8e7, 1.05);
     sun.position.set(120, 220, 140);
     this.scene.add(sun);
 
@@ -688,33 +681,148 @@ class KyushuRailwaySim {
     }
     this.sleeperTex = new THREE.CanvasTexture(sCanvas);
 
-    // 3. 813系側面テクスチャ
+    // 3. 813系 高精細側面テクスチャ（ビード加工・赤帯・両開き3扉・連続窓・号車表示）
     const wCanvas = document.createElement('canvas');
-    wCanvas.width = 512; wCanvas.height = 128;
+    wCanvas.width = 1024; wCanvas.height = 256;
     const wCtx = wCanvas.getContext('2d');
     wCtx.fillStyle = '#d8dee4';
-    wCtx.fillRect(0, 0, 512, 128);
-    wCtx.fillStyle = '#b0bac4';
-    for (let y = 8; y < 120; y += 6) wCtx.fillRect(0, y, 512, 2);
+    wCtx.fillRect(0, 0, 1024, 256);
+    wCtx.fillStyle = '#b4bec8';
+    for (let y = 16; y < 238; y += 10) wCtx.fillRect(0, y, 1024, 3);
+    // 赤帯＋細黒ライン
     wCtx.fillStyle = '#c62828';
-    wCtx.fillRect(0, 74, 512, 14);
-    for (let x = 24; x < 480; x += 64) {
-      if (x === 152 || x === 344) {
-        wCtx.fillStyle = '#c62828';
-        wCtx.fillRect(x, 16, 44, 108);
-        wCtx.fillStyle = '#1e293b';
-        wCtx.fillRect(x + 7, 24, 12, 38);
-        wCtx.fillRect(x + 25, 24, 12, 38);
-      } else {
-        wCtx.fillStyle = '#18222f';
-        wCtx.fillRect(x, 22, 48, 38);
-      }
-    }
+    wCtx.fillRect(0, 146, 1024, 28);
+    wCtx.fillStyle = '#1e293b';
+    wCtx.fillRect(0, 144, 1024, 3);
+    wCtx.fillRect(0, 174, 1024, 3);
+
+    // 3箇所の両開き赤ドア＋窓＋戸当たりゴム
+    [130, 470, 810].forEach((dx) => {
+      wCtx.fillStyle = '#b71c1c';
+      wCtx.fillRect(dx, 32, 84, 218);
+      wCtx.fillStyle = '#0f172a';
+      wCtx.fillRect(dx + 41, 32, 2, 218);
+      wCtx.fillStyle = '#1e293b';
+      wCtx.fillRect(dx + 10, 46, 26, 76);
+      wCtx.fillRect(dx + 48, 46, 26, 76);
+      wCtx.fillStyle = '#90caf9';
+      wCtx.fillRect(dx + 12, 48, 22, 6);
+      wCtx.fillRect(dx + 50, 48, 22, 6);
+    });
+    // 客室大型窓＋サッシ枠
+    [28, 232, 348, 572, 688, 912].forEach((wx) => {
+      const ww = (wx === 28 || wx === 912) ? 84 : 102;
+      wCtx.fillStyle = '#334155';
+      wCtx.fillRect(wx - 3, 43, ww + 6, 82);
+      wCtx.fillStyle = '#141e2b';
+      wCtx.fillRect(wx, 46, ww, 76);
+      wCtx.fillStyle = '#64748b';
+      wCtx.fillRect(wx + ww * 0.5 - 1, 46, 2, 76);
+    });
     this.side813Tex = new THREE.CanvasTexture(wCanvas);
+
+    // 4. 883系「ソニック」高精細側面テクスチャ（メタリックブルー・イエローアクセント・客用扉・楕円窓枠）
+    const s883Canvas = document.createElement('canvas');
+    s883Canvas.width = 1024; s883Canvas.height = 256;
+    const c883 = s883Canvas.getContext('2d');
+    const grad883 = c883.createLinearGradient(0, 0, 0, 256);
+    grad883.addColorStop(0, '#0a3885');
+    grad883.addColorStop(0.5, '#1152b8');
+    grad883.addColorStop(1, '#082c69');
+    c883.fillStyle = grad883;
+    c883.fillRect(0, 0, 1024, 256);
+    // イエローアクセント帯＆SONICロゴ風ブロック
+    c883.fillStyle = '#ffd600';
+    c883.fillRect(0, 152, 1024, 16);
+    c883.fillStyle = '#e53935';
+    c883.fillRect(460, 146, 104, 28);
+    // 客用扉
+    [76, 868].forEach((dx) => {
+      c883.fillStyle = '#072456';
+      c883.fillRect(dx, 34, 68, 216);
+      c883.fillStyle = '#ffd600';
+      c883.fillRect(dx, 152, 68, 16);
+      c883.fillStyle = '#0f172a';
+      c883.fillRect(dx + 18, 50, 32, 74);
+    });
+    // 連続窓＋ピラー
+    for (let wx = 175; wx <= 775; wx += 98) {
+      c883.fillStyle = '#0b131e';
+      c883.fillRect(wx, 48, 84, 76);
+      c883.fillStyle = '#475569';
+      c883.fillRect(wx + 2, 50, 80, 5);
+    }
+    this.side883Tex = new THREE.CanvasTexture(s883Canvas);
+
+    // 5. 787系「つばめ」高精細側面テクスチャ（ガンメタリック・ブラック窓帯・銀帯・ロゴエンブレム）
+    const s787Canvas = document.createElement('canvas');
+    s787Canvas.width = 1024; s787Canvas.height = 256;
+    const c787 = s787Canvas.getContext('2d');
+    c787.fillStyle = '#363c44';
+    c787.fillRect(0, 0, 1024, 256);
+    // ブラックウィンドウ帯
+    c787.fillStyle = '#12161c';
+    c787.fillRect(0, 42, 1024, 88);
+    // 裾部ライトグレー帯
+    c787.fillStyle = '#9aa5b1';
+    c787.fillRect(0, 154, 1024, 18);
+    // TSUBAME エンブレム
+    c787.fillStyle = '#cfd8dc';
+    c787.fillRect(472, 144, 80, 36);
+    c787.fillStyle = '#c62828';
+    c787.fillRect(482, 154, 60, 16);
+    // 客用扉
+    [72, 872].forEach((dx) => {
+      c787.fillStyle = '#262b31';
+      c787.fillRect(dx, 32, 68, 218);
+      c787.fillStyle = '#0d131a';
+      c787.fillRect(dx + 18, 48, 32, 74);
+    });
+    // ガラス窓
+    for (let wx = 172; wx <= 772; wx += 98) {
+      c787.fillStyle = '#091018';
+      c787.fillRect(wx, 48, 84, 76);
+      c787.fillStyle = '#334155';
+      c787.fillRect(wx, 48, 84, 4);
+    }
+    this.side787Tex = new THREE.CanvasTexture(s787Canvas);
   }
 
+  /**
+   * 強化された連続S字＋大半径複合カーブ関数
+   */
   getTrackCenterX(z) {
-    return Math.sin(z * 0.0014) * 38 + Math.sin(z * 0.00055) * 58;
+    return (
+      Math.sin(z * 0.00185) * 68 +
+      Math.sin(z * 0.00072) * 96 +
+      Math.cos(z * 0.0031) * 24
+    );
+  }
+
+  /**
+   * 曲線半径 R (m) とカント傾き角（ラジアン・度数）を算出
+   * dx/dz と d2x/dz2 から曲率 κ = x'' / (1 + x'^2)^(3/2) を求め、実車カント（最大約6度）に変換
+   */
+  getCurveAndCantInfo(z) {
+    const h = 2.0;
+    const xm = this.getTrackCenterX(z - h);
+    const x0 = this.getTrackCenterX(z);
+    const xp = this.getTrackCenterX(z + h);
+
+    const dx = (xp - xm) / (2 * h);
+    const d2x = (xp - 2 * x0 + xm) / (h * h);
+    const curvature = d2x / Math.pow(1 + dx * dx, 1.5); // 正: 左カーブ(+X方向), 負: 右カーブ(-X方向)
+
+    const absCurv = Math.abs(curvature);
+    const radius = absCurv > 0.00012 ? Math.round(1 / absCurv) : Infinity;
+
+    // カント角（ラジアン）：カーブ内側が低く、外側が高くなるように傾斜
+    const maxCantRad = 6.2 * (Math.PI / 180);
+    const rawCant = curvature * 42.0;
+    const cantRad = Math.max(-maxCantRad, Math.min(maxCantRad, rawCant));
+    const cantDeg = cantRad * (180 / Math.PI);
+
+    return { curvature, radius, cantRad, cantDeg };
   }
 
   getTrackY(z) {
@@ -740,10 +848,6 @@ class KyushuRailwaySim {
     return this.trainType === 'local' || st.expressStop;
   }
 
-  /**
-   * 駅構内待避線の広がり具合（0.0 = 複線本線位置、1.0 = 待避線位置 ±5.7m）
-   * 駅手前（-190m〜-120m）の分岐器（ポイント）から滑らかに外へ分岐し、出発側（+120m〜+190m）で合流する
-   */
   getSidingSpreadFactor(z) {
     const info = this.getStationInfoAt(z);
     if (!info) return 0;
@@ -756,13 +860,8 @@ class KyushuRailwaySim {
     return 0;
   }
 
-  /**
-   * 自線（左側通行・下り列車）のXオフセット
-   * 基本は複線の下り本線（+2.1m）を走行。
-   * 停車駅進入時は分岐器（ポイント）を渡って1番線待避線（+5.7m）へ入りホーム停車。
-   */
   getOwnTrackOffsetX(z) {
-    const base = TRACK_X.DOWN_MAIN; // +2.1m
+    const base = TRACK_X.DOWN_MAIN;
     const info = this.getStationInfoAt(z);
     if (!info) return base;
     if (!this.isStoppingStation(info.station)) return base;
@@ -806,31 +905,26 @@ class KyushuRailwaySim {
     const ballastTopMat = new THREE.MeshBasicMaterial({ map: this.ballastTex });
     const ballastSlopeMat = new THREE.MeshBasicMaterial({ map: this.ballastTex, color: 0xaeb2b8 });
 
-    // 基本複線＋駅構内分岐部の幅に追従する台形バラスト道床
     this.ballastSlopeLeft = this.createRibbonMesh(ballastSlopeMat, 1);
     this.ballastTopMain = this.createRibbonMesh(ballastTopMat, 1);
     this.ballastSlopeRight = this.createRibbonMesh(ballastSlopeMat, 1);
 
-    // 鋼鉄レール
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0x7c858e,
-      metalness: 0.8,
-      roughness: 0.25
+      color: 0x848e96,
+      metalness: 0.82,
+      roughness: 0.22
     });
 
-    // 本線複線（下り本線 +2.1m / 上り本線 -2.1m）
     this.downMainRailL = this.createRibbonMesh(railMat, 3);
     this.downMainRailR = this.createRibbonMesh(railMat, 3);
     this.upMainRailL = this.createRibbonMesh(railMat, 3);
     this.upMainRailR = this.createRibbonMesh(railMat, 3);
 
-    // 駅構内分岐待避線（ポイントから分岐して駅間では本線に収束）
     this.downSidingRailL = this.createRibbonMesh(railMat, 3);
     this.downSidingRailR = this.createRibbonMesh(railMat, 3);
     this.upSidingRailL = this.createRibbonMesh(railMat, 3);
     this.upSidingRailR = this.createRibbonMesh(railMat, 3);
 
-    // カテナリー架線（複線本線＋駅待避線）
     const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e242b });
     this.downMainWireT = this.createRibbonMesh(wireMat, 4);
     this.downMainWireM = this.createRibbonMesh(wireMat, 4);
@@ -851,7 +945,6 @@ class KyushuRailwaySim {
     this.sleeperInst.renderOrder = 2;
     this.scene.add(this.sleeperInst);
 
-    // 複線標準架線柱（駅間は複線幅9.6m）
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x788490 });
     this.poleGroup = new THREE.Group();
     this.scene.add(this.poleGroup);
@@ -868,7 +961,6 @@ class KyushuRailwaySim {
       this.catenaryPoles.push(g);
     }
 
-    // 沿線の建物・樹木
     const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x4e342e });
     const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32 });
     const bldgMats = [
@@ -895,23 +987,19 @@ class KyushuRailwaySim {
       prop.userData = {
         slotIndex: i,
         side: i % 2 === 0 ? 1 : -1,
-        offset: 16 + (i % 7) * 6.5
+        offset: 18 + (i % 7) * 6.5
       };
       this.scene.add(prop);
       this.sceneryProps.push(prop);
     }
   }
 
-  /**
-   * 駅生成＆駅間距離設定（普通停車駅間は短めにしてテンポよく運転可能に）
-   */
   extendRoute(targetZ) {
     while (this.generatedUntil < targetZ) {
       const stData = KYUSHU_LOOP_STATIONS[this.nextStationSeq % KYUSHU_LOOP_STATIONS.length];
       const prevData = KYUSHU_LOOP_STATIONS[(this.nextStationSeq - 1 + KYUSHU_LOOP_STATIONS.length) % KYUSHU_LOOP_STATIONS.length];
       const nextData = KYUSHU_LOOP_STATIONS[(this.nextStationSeq + 1) % KYUSHU_LOOP_STATIONS.length];
 
-      // 普通停車駅（各駅停車のみ停まる駅間）は短め（780〜980m）、主要駅間は1150〜1380mに設定
       let spacing = 0;
       if (this.nextStationSeq > 0) {
         const isLocalInterval = (!stData.expressStop || !prevData.expressStop);
@@ -930,7 +1018,6 @@ class KyushuRailwaySim {
         expressStop: stData.expressStop,
         prevName: prevData.name,
         nextName: nextData.name,
-        // 通過駅（普通のみ停車駅）のうち約半数に先行813系を1番線待避配置
         hasLocalWaiting: (!stData.expressStop && (this.nextStationSeq % 2 === 1))
       };
 
@@ -956,6 +1043,9 @@ class KyushuRailwaySim {
     }
   }
 
+  /**
+   * JR九州風駅名標テクスチャ（運転席から正面視したときの左右方向に合わせ「← 前駅」「次駅 →」を配置）
+   */
   createJRKyushuSignTexture(st) {
     const canvas = document.createElement('canvas');
     canvas.width = 512; canvas.height = 256;
@@ -1033,9 +1123,6 @@ class KyushuRailwaySim {
     return new THREE.Mesh(geo, material);
   }
 
-  /**
-   * 分岐器（ポイント：トングレール・ガードレール・クロッシング・転轍機標識）の3D造形
-   */
   buildTurnoutPoint3D(zPoint, mainX, sidingX, isEntering) {
     const ptGroup = new THREE.Group();
     const cx = this.getTrackCenterX(zPoint);
@@ -1054,7 +1141,6 @@ class KyushuRailwaySim {
     const dirSign = (sidingX > mainX) ? 1 : -1;
     const zSign = isEntering ? 1 : -1;
 
-    // 1. トングレール（尖端軌条：斜めに分岐する可動レール2本）
     [-0.533, 0.533].forEach((rOff) => {
       const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 14.0), steelMat);
       tongue.position.set(rOff + dirSign * 0.35, 0.02, zSign * 5.0);
@@ -1062,17 +1148,14 @@ class KyushuRailwaySim {
       ptGroup.add(tongue);
     });
 
-    // 2. 護輪軌条（ガードレール：分岐反対側の脱線防止レール）
     const guardRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.15, 6.5), guardMat);
     guardRail.position.set(-dirSign * 0.44, 0.03, zSign * 9.5);
     ptGroup.add(guardRail);
 
-    // 3. 轍叉（クロッシングV字部）
     const frog = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 3.2), steelMat);
     frog.position.set(dirSign * 0.533, 0.02, zSign * 10.5);
     ptGroup.add(frog);
 
-    // 4. 電気転轍機マシン＆転轍機標識（線路脇の黄色いボックス＋方向表示板）
     const machineX = dirSign * 1.65;
     const machine = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.95), boxMat);
     machine.position.set(machineX, 0.15, 0);
@@ -1102,17 +1185,14 @@ class KyushuRailwaySim {
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x455a64 });
 
-    // 1. 画面左側（下り1番線待避線 +5.7m の外側、中心 +8.65m）ホーム
     const platLeft = this.buildCurvedPlatformStrip(st.z, 82, 8.65, 3.2, 1.12, platMat);
     const lineLeft = this.buildCurvedPlatformStrip(st.z, 82, 7.25, 0.18, 1.14, yellowLineMat);
     group.add(platLeft, lineLeft);
 
-    // 2. 画面右側（上り4番線待避線 -5.7m の外側、中心 -8.65m）ホーム
     const platRight = this.buildCurvedPlatformStrip(st.z, 82, -8.65, 3.2, 1.12, platMat);
     const lineRight = this.buildCurvedPlatformStrip(st.z, 82, -7.25, 0.18, 1.14, yellowLineMat);
     group.add(platRight, lineRight);
 
-    // 3. ポイント（分岐器）を進入側（st.z - 172m）および出発側（st.z + 172m）の左右両線に設置
     group.add(
       this.buildTurnoutPoint3D(st.z - 172, TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, true),
       this.buildTurnoutPoint3D(st.z + 172, TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, false),
@@ -1120,7 +1200,6 @@ class KyushuRailwaySim {
       this.buildTurnoutPoint3D(st.z + 172, TRACK_X.UP_MAIN, TRACK_X.UP_SIDING, false)
     );
 
-    // 4. カーブ追従の上屋屋根（柱付き）
     for (let rz = -42; rz <= 42; rz += 14) {
       const zPos = st.z + rz;
       const cx = this.getTrackCenterX(zPos);
@@ -1138,9 +1217,9 @@ class KyushuRailwaySim {
       });
     }
 
-    // 5. JR九州風 駅名標
+    // JR九州風 駅名標（syaw + Math.PI にして運転席側から文字が反転せず正面視できるように修正）
     const signTex = this.createJRKyushuSignTexture(st);
-    const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
+    const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const postMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
 
     [-24, 26].forEach((zOff) => {
@@ -1150,235 +1229,296 @@ class KyushuRailwaySim {
       const syaw = Math.atan2(this.getTrackCenterX(sz + 1) - scx, 1);
 
       const signGroup = new THREE.Group();
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), signMat);
-      board.position.y = 2.75;
+      // 表面（運転席 `-Z` 側を向く面：syaw + Math.PI で正対）
+      const boardFront = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), signMat);
+      boardFront.position.set(0, 2.75, 0.03);
+      // 裏面（反対側からも正しく読めるように180度反転配置）
+      const boardBack = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), signMat);
+      boardBack.position.set(0, 2.75, -0.03);
+      boardBack.rotation.y = Math.PI;
+
+      const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.24, 0.05), postMat);
+      boardFrame.position.y = 2.75;
+
       const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), postMat);
       p1.position.set(-0.9, 1.4, 0);
       const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), postMat);
       p2.position.set(0.9, 1.4, 0);
-      signGroup.add(board, p1, p2);
+
+      signGroup.add(boardFront, boardBack, boardFrame, p1, p2);
       signGroup.position.set(scx + 8.1, scy + 1.1, sz);
-      signGroup.rotation.y = syaw;
+      signGroup.rotation.y = syaw + Math.PI;
       group.add(signGroup);
     });
 
-    // 6. 特急通過駅のみ、1番線待避線（+5.7m）に先行普通813系を配置（自線が停車する駅には絶対に被らせない）
+    // 特急通過駅で1番線待避線に停車する先行813系（各車両を線路の勾配・カーブに合わせて個別接地）
     if (st.hasLocalWaiting) {
-      const tz = st.z + 8;
-      const tcx = this.getTrackCenterX(tz);
-      const tcy = this.getTrackY(tz);
-      const tyaw = Math.atan2(this.getTrackCenterX(tz + 1) - tcx, 1);
-
-      const train813 = this.create813TrainMesh(true);
-      train813.position.set(tcx + TRACK_X.DOWN_SIDING, tcy + 0.16, tz);
-      train813.rotation.y = tyaw;
-      // 自線がこの駅に停車しない（＝2番線を通過する）時のみ表示して被りを完全防止
-      train813.visible = !this.isStoppingStation(st);
-      group.add(train813);
-      st.waitingTrainMesh = train813;
+      const trainObj = this.createDetailedTrain('813', 3, true);
+      this.placeArticulatedTrainOnTrack(trainObj, st.z + 8, TRACK_X.DOWN_SIDING, true);
+      trainObj.root.visible = !this.isStoppingStation(st);
+      group.add(trainObj.root);
+      st.waitingTrainMesh = trainObj.root;
     }
 
     this.scene.add(group);
     this.stationMeshes.set(st.seq, group);
   }
 
-  create813TrainMesh(isSameDirection = true) {
-    const train = new THREE.Group();
-    const silverMat = new THREE.MeshStandardMaterial({
-      map: this.side813Tex,
-      metalness: 0.72,
-      roughness: 0.28
-    });
-    const roofMat = new THREE.MeshLambertMaterial({ color: 0x7b8691 });
-    const redMat = new THREE.MeshLambertMaterial({ color: 0xc62828 });
-    const blackMaskMat = new THREE.MeshLambertMaterial({ color: 0x161b22 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x101824, metalness: 0.9, roughness: 0.12 });
-    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfff59d });
-    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-    const ledDestMat = new THREE.MeshBasicMaterial({ color: 0xff9100 });
-    const bogieMat = new THREE.MeshLambertMaterial({ color: 0x22272e });
+  /**
+   * 1両ごとに独立したグループを持つ高精細車両ビルダー（883系ソニック / 787系つばめ / 813系近郊型）
+   * 各車両を線路のZ座標ごとに個別接地させることで坂道での浮き・埋まり（高低差バグ）を完全に解消
+   */
+  createDetailedTrain(series, numCars, isDownDirection = false) {
+    const root = new THREE.Group();
+    const cars = [];
 
-    for (let car = 0; car < 3; car++) {
-      const carZ = -car * 20.4;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.22, 19.6), silverMat);
-      body.position.set(0, 1.98, carZ);
-      train.add(body);
-
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.18, 19.6), roofMat);
-      roof.position.set(0, 3.62, carZ);
-      const ac1 = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.32, 3.8), roofMat);
-      ac1.position.set(0, 3.82, carZ - 4.2);
-      const ac2 = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.32, 3.8), roofMat);
-      ac2.position.set(0, 3.82, carZ + 4.2);
-      train.add(roof, ac1, ac2);
-
-      [-6.8, 6.8].forEach((bz) => {
-        const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.55, 2.4), bogieMat);
-        bogie.position.set(0, 0.35, carZ + bz);
-        train.add(bogie);
-      });
-
-      if (car === 1) {
-        const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 1.4), bogieMat);
-        pantoBase.position.set(0, 3.75, carZ + 6.5);
-        const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), bogieMat);
-        arm1.position.set(0, 4.15, carZ + 6.3);
-        arm1.rotation.x = 0.45;
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, 0.14), bogieMat);
-        shoe.position.set(0, 4.55, carZ + 6.5);
-        train.add(pantoBase, arm1, shoe);
-      }
-
-      const buildEndFace = (endZ, facingPlusZ) => {
-        const dir = facingPlusZ ? 1 : -1;
-        const isRearToPlayer = (isSameDirection && facingPlusZ);
-
-        const redFace = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.24, 0.35), redMat);
-        redFace.position.set(0, 1.98, endZ);
-
-        const gangway = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.55, 0.38), redMat);
-        gangway.position.set(0, 1.85, endZ + dir * 0.03);
-
-        const upperMask = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.18, 0.4), blackMaskMat);
-        upperMask.position.set(0, 2.52, endZ + dir * 0.03);
-        const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.92, 0.42), glassMat);
-        windshield.position.set(0, 2.46, endZ + dir * 0.04);
-
-        const destLed = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.44), ledDestMat);
-        destLed.position.set(0, 3.22, endZ + dir * 0.04);
-
-        const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.48, 0.5), bogieMat);
-        skirt.position.set(0, 0.42, endZ + dir * 0.08);
-
-        const lightMat = isRearToPlayer ? tailLightMat : headLightMat;
-        const lLeft = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.44), lightMat);
-        lLeft.position.set(-0.96, 1.18, endZ + dir * 0.04);
-        const lRight = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.44), lightMat);
-        lRight.position.set(0.96, 1.18, endZ + dir * 0.04);
-
-        train.add(redFace, gangway, upperMask, windshield, destLed, skirt, lLeft, lRight);
-      };
-
-      if (car === 0) buildEndFace(9.75, true);
-      if (car === 2) buildEndFace(carZ - 9.75, false);
-    }
-
-    return train;
-  }
-
-  createOncomingTrain(type) {
-    const train = new THREE.Group();
-    const is883 = (type === '883');
+    const is883 = (series === '883');
+    const is787 = (series === '787');
+    const is813 = (series === '813');
 
     const bodyMat = is883
-      ? new THREE.MeshStandardMaterial({ color: 0x0b429c, metalness: 0.82, roughness: 0.18 })
-      : new THREE.MeshStandardMaterial({ color: 0x383e45, metalness: 0.68, roughness: 0.28 });
-    const roofMat = new THREE.MeshLambertMaterial({ color: is883 ? 0x153b75 : 0x2b3036 });
-    const darkMaskMat = new THREE.MeshLambertMaterial({ color: 0x0e1218 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b131e, metalness: 0.92, roughness: 0.1 });
-    const accentMat = is883
-      ? new THREE.MeshBasicMaterial({ color: 0xffd600 })
-      : new THREE.MeshLambertMaterial({ color: 0x90a4ae });
+      ? new THREE.MeshStandardMaterial({ map: this.side883Tex, metalness: 0.78, roughness: 0.22 })
+      : is787
+        ? new THREE.MeshStandardMaterial({ map: this.side787Tex, metalness: 0.65, roughness: 0.28 })
+        : new THREE.MeshStandardMaterial({ map: this.side813Tex, metalness: 0.72, roughness: 0.28 });
+
+    const roofMat = new THREE.MeshLambertMaterial({ color: is883 ? 0x163b73 : is787 ? 0x2a2f36 : 0x7b8691 });
+    const underframeMat = new THREE.MeshLambertMaterial({ color: 0x1a1e24 });
+    const darkMaskMat = new THREE.MeshLambertMaterial({ color: 0x0d1117 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x09111c, metalness: 0.92, roughness: 0.08 });
+    const redMat = new THREE.MeshLambertMaterial({ color: 0xc62828 });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xb0bac4, metalness: 0.75, roughness: 0.25 });
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfffde7 });
-    const bogieMat = new THREE.MeshLambertMaterial({ color: 0x1c2026 });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+    const ledDestMat = new THREE.MeshBasicMaterial({ color: 0xff9100 });
+    const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x14171c });
 
-    for (let car = 0; car < 5; car++) {
-      const carZ = car * 21.0;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.24, 20.2), bodyMat);
-      body.position.set(0, 1.98, carZ);
-      train.add(body);
+    const carPitch = is813 ? 20.3 : 20.8;
+    const carBodyLen = is813 ? 19.5 : 20.0;
 
-      const windowBand = new THREE.Mesh(new THREE.BoxGeometry(2.91, 0.88, 18.6), glassMat);
-      windowBand.position.set(0, 2.32, carZ);
-      train.add(windowBand);
+    for (let i = 0; i < numCars; i++) {
+      const carGroup = new THREE.Group();
 
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.91, 0.22, 20.22), accentMat);
-      stripe.position.set(0, 1.12, carZ);
-      train.add(stripe);
+      // 車体本体（高精細テクスチャ付き）
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.16, carBodyLen), bodyMat);
+      body.position.set(0, 2.02, 0);
+      carGroup.add(body);
 
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.16, 20.2), roofMat);
-      roof.position.set(0, 3.64, carZ);
-      train.add(roof);
+      // 屋根肩R風カバー＋空調装置（AU75 / 集中クーラー2基）＋高圧引き通し線
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.16, carBodyLen), roofMat);
+      roof.position.set(0, 3.64, 0);
+      const ac1 = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.28, 3.9), silverMat);
+      ac1.position.set(0, 3.82, -4.4);
+      const ac2 = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.28, 3.9), silverMat);
+      ac2.position.set(0, 3.82, 4.4);
+      carGroup.add(roof, ac1, ac2);
 
-      [-7.0, 7.0].forEach((bz) => {
-        const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.55, 2.4), bogieMat);
-        bogie.position.set(0, 0.35, carZ + bz);
-        train.add(bogie);
+      // 床下機器箱（VVVFインバータ・SIV・蓄電池・コンプレッサー）
+      [-4.2, -1.2, 2.0, 4.8].forEach((uz, uIdx) => {
+        const eq = new THREE.Mesh(
+          new THREE.BoxGeometry(2.35, 0.52, uIdx % 2 === 0 ? 2.1 : 1.5),
+          underframeMat
+        );
+        eq.position.set(0, 0.56, uz);
+        carGroup.add(eq);
       });
 
-      if (car === 1 || car === 3) {
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 0.18), bogieMat);
-        shoe.position.set(0, 4.48, carZ);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.9), bogieMat);
-        frame.position.set(0, 4.05, carZ);
-        train.add(shoe, frame);
+      // ボルスタレス台車＋車輪フランジ・軸箱
+      [-6.9, 6.9].forEach((bz) => {
+        const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.46, 2.45), underframeMat);
+        bogieFrame.position.set(0, 0.38, bz);
+        carGroup.add(bogieFrame);
+
+        [-0.85, 0.85].forEach((wz) => {
+          const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 1.48, 12), underframeMat);
+          axle.rotation.z = Math.PI / 2;
+          axle.position.set(0, 0.41, bz + wz);
+          carGroup.add(axle);
+        });
+      });
+
+      // 連結面幌（隣接車両との間）
+      if (i > 0) {
+        const rearBellows = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.45, 0.48), gangwayMat);
+        rearBellows.position.set(0, 1.88, carBodyLen * 0.5 + 0.18);
+        carGroup.add(rearBellows);
+      }
+      if (i < numCars - 1) {
+        const frontBellows = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.45, 0.48), gangwayMat);
+        frontBellows.position.set(0, 1.88, -carBodyLen * 0.5 - 0.18);
+        carGroup.add(frontBellows);
       }
 
-      if (car === 0) {
-        const noseZ = -10.1;
+      // シングルアームパンタグラフ（碍子・下枠・上枠・舟体・ホーン）
+      if (i === 1 || i === 3) {
+        const pZ = 6.2;
+        [-0.45, 0.45].forEach((ix) => {
+          const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.24, 8), silverMat);
+          ins.position.set(ix, 3.82, pZ);
+          carGroup.add(ins);
+        });
+        const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 1.25), underframeMat);
+        baseFrame.position.set(0, 3.96, pZ);
+        const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.08), silverMat);
+        lowerArm.position.set(0, 4.26, pZ - 0.22);
+        lowerArm.rotation.x = 0.55;
+        const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.07), silverMat);
+        upperArm.position.set(0, 4.65, pZ - 0.05);
+        upperArm.rotation.x = -0.52;
+        const collectorHead = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 0.16), silverMat);
+        collectorHead.position.set(0, 4.92, pZ + 0.25);
+        carGroup.add(baseFrame, lowerArm, upperArm, collectorHead);
+      }
+
+      // 先頭車・最後尾車の前面造形（ローカル -Z 側が進行方向先端）
+      const isLeadCar = (i === 0);
+      const isTailCar = (i === numCars - 1);
+
+      if (isLeadCar || isTailCar) {
+        const endSign = isLeadCar ? -1 : 1; // -1: 先頭側(-Z), +1: 後尾側(+Z)
+        const endZ = endSign * (carBodyLen * 0.5);
+        const showTailLight = isTailCar || isDownDirection;
+        const lampMat = showTailLight ? tailLightMat : headLightMat;
 
         if (is883) {
-          const noseMain = new THREE.Mesh(new THREE.BoxGeometry(2.82, 2.75, 2.2), bodyMat);
-          noseMain.position.set(0, 1.72, noseZ - 0.85);
-          noseMain.rotation.x = 0.22;
+          // 883系「ソニック」流線型メタリックブルー先頭形状＋イエローバンパー
+          const noseBody = new THREE.Mesh(new THREE.BoxGeometry(2.84, 2.78, 2.15), bodyMat);
+          noseBody.position.set(0, 1.76, endZ + endSign * 0.85);
+          noseBody.rotation.x = -endSign * 0.22;
 
-          const blackFront = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.55, 2.26), darkMaskMat);
-          blackFront.position.set(0, 2.36, noseZ - 0.84);
-          blackFront.rotation.x = 0.22;
+          const blackFront = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.52, 2.2), darkMaskMat);
+          blackFront.position.set(0, 2.38, endZ + endSign * 0.84);
+          blackFront.rotation.x = -endSign * 0.22;
 
-          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.95, 2.3), glassMat);
-          cabGlass.position.set(0, 2.48, noseZ - 0.82);
-          cabGlass.rotation.x = 0.22;
+          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.94, 2.24), glassMat);
+          cabGlass.position.set(0, 2.48, endZ + endSign * 0.82);
+          cabGlass.rotation.x = -endSign * 0.22;
 
-          const yellowBumper = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.42, 2.35), accentMat);
-          yellowBumper.position.set(0, 1.05, noseZ - 0.95);
-          const sonicBadge = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.2), accentMat);
-          sonicBadge.position.set(0, 1.48, noseZ - 1.92);
+          const yellowBumper = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.44, 2.3), yellowMat);
+          yellowBumper.position.set(0, 1.06, endZ + endSign * 0.96);
 
-          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.22), headLightMat);
-          hlL.position.set(-0.92, 1.25, noseZ - 1.94);
-          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.22), headLightMat);
-          hlR.position.set(0.92, 1.25, noseZ - 1.94);
+          const sonicEmblem = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.22), yellowMat);
+          sonicEmblem.position.set(0, 1.5, endZ + endSign * 1.9);
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.45, 2.2), bogieMat);
-          skirt.position.set(0, 0.45, noseZ - 0.95);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.46, 2.15), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 0.95);
 
-          train.add(noseMain, blackFront, cabGlass, yellowBumper, sonicBadge, hlL, hlR, skirt);
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.22), lampMat);
+          hlL.position.set(-0.92, 1.26, endZ + endSign * 1.92);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.22), lampMat);
+          hlR.position.set(0.92, 1.26, endZ + endSign * 1.92);
+
+          carGroup.add(noseBody, blackFront, cabGlass, yellowBumper, sonicEmblem, skirt, hlL, hlR);
+        } else if (is787) {
+          // 787系「つばめ」スラントノーズ＋屋根上補助前照灯ポッド
+          const slantNose = new THREE.Mesh(new THREE.BoxGeometry(2.86, 2.86, 2.45), bodyMat);
+          slantNose.position.set(0, 1.78, endZ + endSign * 0.95);
+          slantNose.rotation.x = -endSign * 0.25;
+
+          const cabMask = new THREE.Mesh(new THREE.BoxGeometry(2.62, 1.24, 2.5), darkMaskMat);
+          cabMask.position.set(0, 2.48, endZ + endSign * 0.92);
+          cabMask.rotation.x = -endSign * 0.25;
+
+          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.88, 2.54), glassMat);
+          cabGlass.position.set(0, 2.52, endZ + endSign * 0.9);
+          cabGlass.rotation.x = -endSign * 0.25;
+
+          const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.38, 1.55), roofMat);
+          roofPod.position.set(0, 3.78, endZ - endSign * 0.2);
+          const podLight = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.18, 0.22), lampMat);
+          podLight.position.set(0, 3.78, endZ + endSign * 0.58);
+
+          const frontSilverBand = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.26, 2.52), silverMat);
+          frontSilverBand.position.set(0, 1.06, endZ + endSign * 1.06);
+
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.48, 2.38), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 1.02);
+
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), lampMat);
+          hlL.position.set(-0.92, 1.28, endZ + endSign * 2.12);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), lampMat);
+          hlR.position.set(0.92, 1.28, endZ + endSign * 2.12);
+
+          carGroup.add(slantNose, cabMask, cabGlass, roofPod, podLight, frontSilverBand, skirt, hlL, hlR);
         } else {
-          const slantNose = new THREE.Mesh(new THREE.BoxGeometry(2.84, 2.85, 2.5), bodyMat);
-          slantNose.position.set(0, 1.76, noseZ - 0.95);
-          slantNose.rotation.x = 0.26;
+          // 813系 貫通型レッドフェイス＋ブラックマスク＋LED行先表示器
+          const redFace = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.18, 0.36), redMat);
+          redFace.position.set(0, 2.02, endZ + endSign * 0.12);
 
-          const cabMask = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.22, 2.56), darkMaskMat);
-          cabMask.position.set(0, 2.46, noseZ - 0.92);
-          cabMask.rotation.x = 0.26;
+          const gangway = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.52, 0.4), redMat);
+          gangway.position.set(0, 1.88, endZ + endSign * 0.16);
 
-          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.88, 2.6), glassMat);
-          cabGlass.position.set(0, 2.5, noseZ - 0.9);
-          cabGlass.rotation.x = 0.26;
+          const upperMask = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.18, 0.42), darkMaskMat);
+          upperMask.position.set(0, 2.54, endZ + endSign * 0.16);
+          const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.92, 0.44), glassMat);
+          windshield.position.set(0, 2.48, endZ + endSign * 0.18);
 
-          const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.38, 1.6), bodyMat);
-          roofPod.position.set(0, 3.76, noseZ + 0.2);
-          const podLight = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.18, 0.22), headLightMat);
-          podLight.position.set(0, 3.76, noseZ - 0.62);
+          const destLed = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.46), ledDestMat);
+          destLed.position.set(0, 3.24, endZ + endSign * 0.18);
 
-          const frontBand = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.28, 2.55), accentMat);
-          frontBand.position.set(0, 1.05, noseZ - 1.08);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.48, 0.52), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 0.22);
 
-          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), headLightMat);
-          hlL.position.set(-0.92, 1.26, noseZ - 2.16);
-          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), headLightMat);
-          hlR.position.set(0.92, 1.26, noseZ - 2.16);
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.46), lampMat);
+          hlL.position.set(-0.96, 1.2, endZ + endSign * 0.18);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.46), lampMat);
+          hlR.position.set(0.96, 1.2, endZ + endSign * 0.18);
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.48, 2.4), bogieMat);
-          skirt.position.set(0, 0.45, noseZ - 1.05);
-
-          train.add(slantNose, cabMask, cabGlass, roofPod, podLight, frontBand, hlL, hlR, skirt);
+          carGroup.add(redFace, gangway, upperMask, windshield, destLed, skirt, hlL, hlR);
         }
       }
+
+      root.add(carGroup);
+      cars.push({ mesh: carGroup, index: i, pitch: carPitch });
     }
 
-    return train;
+    return { root, cars, isDownDirection };
+  }
+
+  /**
+   * 編成内の全車両（1両ごと）を線路のZ位置に合わせ、高さY・曲線ヨー・勾配ピッチ・カントロールすべてを個別に接地配置
+   */
+  placeArticulatedTrainOnTrack(trainObj, headZ, laneOffset, isDownDirection = false) {
+    const dirSign = isDownDirection ? -1 : 1; // 対向列車(-Z進行)は後部車両が+Z側へ並ぶ
+
+    for (let i = 0; i < trainObj.cars.length; i++) {
+      const car = trainObj.cars[i];
+      const carZ = headZ + dirSign * (i * car.pitch);
+
+      // 前後台車位置（±7m）の線路高さ・中心Xをサンプリングして正確なピッチ・ヨーを算出
+      const zFront = carZ - dirSign * 7.0;
+      const zRear = carZ + dirSign * 7.0;
+
+      const xF = this.getTrackCenterX(zFront) + laneOffset;
+      const yF = this.getTrackY(zFront);
+      const xR = this.getTrackCenterX(zRear) + laneOffset;
+      const yR = this.getTrackY(zRear);
+
+      const midX = (xF + xR) * 0.5;
+      const midY = (yF + yR) * 0.5;
+      const { cantRad } = this.getCurveAndCantInfo(carZ);
+
+      // カントによる横断方向Y補正（軌道中心から laneOffset 離れた位置の高さ補正）
+      const cantHeightOffset = Math.sin(cantRad) * laneOffset;
+
+      car.mesh.position.set(midX, midY + cantHeightOffset + 0.16, carZ);
+
+      // ローカル -Z 軸が進行先頭（zFront）を向くようにY軸回転＆勾配ピッチ＆カントロールを適用
+      const dx = xF - xR;
+      const dy = yF - yR;
+      const dz = zFront - zRear;
+      const horizLen = Math.hypot(dx, dz) || 1;
+
+      const yaw = Math.atan2(-dx, -dz);
+      const pitch = Math.atan2(dy, horizLen);
+      const roll = isDownDirection ? cantRad : -cantRad;
+
+      car.mesh.rotation.order = 'YXZ';
+      car.mesh.rotation.y = yaw;
+      car.mesh.rotation.x = pitch;
+      car.mesh.rotation.z = roll;
+    }
   }
 
   updateTrackGeometry() {
@@ -1404,51 +1544,69 @@ class KyushuRailwaySim {
       const cx = this.getTrackCenterX(z);
       const cy = this.getTrackY(z);
       const spread = this.getSidingSpreadFactor(z);
+      const { cantRad } = this.getCurveAndCantInfo(z);
+      const sinC = Math.sin(cantRad);
+
+      // カント傾きに伴う横方向オフセット xOff での高さ補正関数
+      const cantY = (xOff) => cy + sinC * xOff;
 
       // 1. 大地
-      setStrip(this.groundRibbon, i, cx - 220, cy - 0.55, z, cx + 220, cy - 0.55, 24, 0.05);
+      setStrip(this.groundRibbon, i, cx - 260, cy - 0.58, z, cx + 260, cy - 0.58, 28, 0.05);
 
-      // 2. 基本複線（±3.9m）から駅構内待避線分岐部（±7.4m）へ滑らかに広がるバラスト道床
+      // 2. カント傾斜付きバラスト道床
       const shoulderOffset = 3.9 + spread * 3.5;
       const leftShoulder = cx + shoulderOffset;
       const rightShoulder = cx - shoulderOffset;
-      setStrip(this.ballastTopMain, i, leftShoulder, cy + 0.04, z, rightShoulder, cy + 0.04, 2.8 + spread * 2.0, 0.45);
-      setStrip(this.ballastSlopeLeft, i, leftShoulder + 1.4, cy - 0.55, z, leftShoulder, cy + 0.04, 0.9, 0.45);
-      setStrip(this.ballastSlopeRight, i, rightShoulder, cy + 0.04, z, rightShoulder - 1.4, cy - 0.55, 0.9, 0.45);
+      setStrip(
+        this.ballastTopMain, i,
+        leftShoulder, cantY(shoulderOffset) + 0.04, z,
+        rightShoulder, cantY(-shoulderOffset) + 0.04,
+        2.8 + spread * 2.0, 0.45
+      );
+      setStrip(
+        this.ballastSlopeLeft, i,
+        leftShoulder + 1.4, cy - 0.58, z,
+        leftShoulder, cantY(shoulderOffset) + 0.04,
+        0.9, 0.45
+      );
+      setStrip(
+        this.ballastSlopeRight, i,
+        rightShoulder, cantY(-shoulderOffset) + 0.04, z,
+        rightShoulder - 1.4, cy - 0.58,
+        0.9, 0.45
+      );
 
-      // 3. 鋼鉄レール（複線本線＋駅構内ポイント分岐待避線）
+      // 3. カント傾斜付き鋼鉄レール（外軌が高く、内軌が低い）
       const halfG = 0.533;
       const rw = 0.075;
-      const ry = cy + 0.24;
       const sag = Math.abs(Math.sin((z / 50) * Math.PI)) * 0.35;
 
-      const downMainX = cx + TRACK_X.DOWN_MAIN;
-      const upMainX = cx + TRACK_X.UP_MAIN;
-      setStrip(this.downMainRailL, i, downMainX + halfG - rw, ry, z, downMainX + halfG + rw, ry, 1, 0.5);
-      setStrip(this.downMainRailR, i, downMainX - halfG - rw, ry, z, downMainX - halfG + rw, ry, 1, 0.5);
-      setStrip(this.upMainRailL, i, upMainX + halfG - rw, ry, z, upMainX + halfG + rw, ry, 1, 0.5);
-      setStrip(this.upMainRailR, i, upMainX - halfG - rw, ry, z, upMainX - halfG + rw, ry, 1, 0.5);
+      const dMainOff = TRACK_X.DOWN_MAIN;
+      const uMainOff = TRACK_X.UP_MAIN;
+      setStrip(this.downMainRailL, i, cx + dMainOff + halfG - rw, cantY(dMainOff + halfG) + 0.24, z, cx + dMainOff + halfG + rw, cantY(dMainOff + halfG) + 0.24, 1, 0.5);
+      setStrip(this.downMainRailR, i, cx + dMainOff - halfG - rw, cantY(dMainOff - halfG) + 0.24, z, cx + dMainOff - halfG + rw, cantY(dMainOff - halfG) + 0.24, 1, 0.5);
+      setStrip(this.upMainRailL, i, cx + uMainOff + halfG - rw, cantY(uMainOff + halfG) + 0.24, z, cx + uMainOff + halfG + rw, cantY(uMainOff + halfG) + 0.24, 1, 0.5);
+      setStrip(this.upMainRailR, i, cx + uMainOff - halfG - rw, cantY(uMainOff - halfG) + 0.24, z, cx + uMainOff - halfG + rw, cantY(uMainOff - halfG) + 0.24, 1, 0.5);
 
-      // 駅構内のみポイントから外へ分岐する待避線レール（駅間 spread===0 では本線に重なって収束）
-      const downSidX = cx + TRACK_X.DOWN_MAIN + (TRACK_X.DOWN_SIDING - TRACK_X.DOWN_MAIN) * spread;
-      const upSidX = cx + TRACK_X.UP_MAIN + (TRACK_X.UP_SIDING - TRACK_X.UP_MAIN) * spread;
-      setStrip(this.downSidingRailL, i, downSidX + halfG - rw, ry, z, downSidX + halfG + rw, ry, 1, 0.5);
-      setStrip(this.downSidingRailR, i, downSidX - halfG - rw, ry, z, downSidX - halfG + rw, ry, 1, 0.5);
-      setStrip(this.upSidingRailL, i, upSidX + halfG - rw, ry, z, upSidX + halfG + rw, ry, 1, 0.5);
-      setStrip(this.upSidingRailR, i, upSidX - halfG - rw, ry, z, upSidX - halfG + rw, ry, 1, 0.5);
+      const dSidOff = TRACK_X.DOWN_MAIN + (TRACK_X.DOWN_SIDING - TRACK_X.DOWN_MAIN) * spread;
+      const uSidOff = TRACK_X.UP_MAIN + (TRACK_X.UP_SIDING - TRACK_X.UP_MAIN) * spread;
+      setStrip(this.downSidingRailL, i, cx + dSidOff + halfG - rw, cantY(dSidOff + halfG) + 0.24, z, cx + dSidOff + halfG + rw, cantY(dSidOff + halfG) + 0.24, 1, 0.5);
+      setStrip(this.downSidingRailR, i, cx + dSidOff - halfG - rw, cantY(dSidOff - halfG) + 0.24, z, cx + dSidOff - halfG + rw, cantY(dSidOff - halfG) + 0.24, 1, 0.5);
+      setStrip(this.upSidingRailL, i, cx + uSidOff + halfG - rw, cantY(uSidOff + halfG) + 0.24, z, cx + uSidOff + halfG + rw, cantY(uSidOff + halfG) + 0.24, 1, 0.5);
+      setStrip(this.upSidingRailR, i, cx + uSidOff - halfG - rw, cantY(uSidOff - halfG) + 0.24, z, cx + uSidOff - halfG + rw, cantY(uSidOff - halfG) + 0.24, 1, 0.5);
 
       // 4. カテナリー架線
-      setStrip(this.downMainWireT, i, downMainX - 0.03, cy + 5.1, z, downMainX + 0.03, cy + 5.1);
-      setStrip(this.downMainWireM, i, downMainX - 0.03, cy + 5.65 + sag, z, downMainX + 0.03, cy + 5.65 + sag);
-      setStrip(this.upMainWireT, i, upMainX - 0.03, cy + 5.1, z, upMainX + 0.03, cy + 5.1);
-      setStrip(this.upMainWireM, i, upMainX - 0.03, cy + 5.65 + sag, z, upMainX + 0.03, cy + 5.65 + sag);
+      setStrip(this.downMainWireT, i, cx + dMainOff - 0.03, cy + 5.1, z, cx + dMainOff + 0.03, cy + 5.1);
+      setStrip(this.downMainWireM, i, cx + dMainOff - 0.03, cy + 5.65 + sag, z, cx + dMainOff + 0.03, cy + 5.65 + sag);
+      setStrip(this.upMainWireT, i, cx + uMainOff - 0.03, cy + 5.1, z, cx + uMainOff + 0.03, cy + 5.1);
+      setStrip(this.upMainWireM, i, cx + uMainOff - 0.03, cy + 5.65 + sag, z, cx + uMainOff + 0.03, cy + 5.65 + sag);
 
       if (spread > 0.02) {
-        setStrip(this.downSidingWireT, i, downSidX - 0.03, cy + 5.1, z, downSidX + 0.03, cy + 5.1);
-        setStrip(this.upSidingWireT, i, upSidX - 0.03, cy + 5.1, z, upSidX + 0.03, cy + 5.1);
+        setStrip(this.downSidingWireT, i, cx + dSidOff - 0.03, cy + 5.1, z, cx + dSidOff + 0.03, cy + 5.1);
+        setStrip(this.upSidingWireT, i, cx + uSidOff - 0.03, cy + 5.1, z, cx + uSidOff + 0.03, cy + 5.1);
       } else {
-        setStrip(this.downSidingWireT, i, downMainX - 0.03, cy + 5.1, z, downMainX + 0.03, cy + 5.1);
-        setStrip(this.upSidingWireT, i, upMainX - 0.03, cy + 5.1, z, upMainX + 0.03, cy + 5.1);
+        setStrip(this.downSidingWireT, i, cx + dMainOff - 0.03, cy + 5.1, z, cx + dMainOff + 0.03, cy + 5.1);
+        setStrip(this.upSidingWireT, i, cx + uMainOff - 0.03, cy + 5.1, z, cx + uMainOff + 0.03, cy + 5.1);
       }
     }
 
@@ -1463,8 +1621,9 @@ class KyushuRailwaySim {
       m.geometry.attributes.uv.needsUpdate = true;
     });
 
-    // 5. 木製枕木（基本複線2線分＋駅構内分岐待避線分）
+    // 5. カント傾斜付き木製枕木
     const dummy = new THREE.Object3D();
+    dummy.rotation.order = 'YXZ';
     let instIdx = 0;
     const sleeperBaseZ = Math.floor(startZ / 0.68) * 0.68;
     for (let z = sleeperBaseZ; z < startZ + 430 && instIdx < 2390; z += 0.68) {
@@ -1474,28 +1633,28 @@ class KyushuRailwaySim {
       const nextCy = this.getTrackY(z + 0.5);
       const yaw = Math.atan2(nextCx - cx, 0.5);
       const pitch = -Math.atan2(nextCy - cy, 0.5);
+      const { cantRad } = this.getCurveAndCantInfo(z);
+      const sinC = Math.sin(cantRad);
 
-      // 下り本線・上り本線
-      dummy.position.set(cx + TRACK_X.DOWN_MAIN, cy + 0.07, z);
-      dummy.rotation.set(pitch, yaw, 0);
+      dummy.position.set(cx + TRACK_X.DOWN_MAIN, cy + sinC * TRACK_X.DOWN_MAIN + 0.07, z);
+      dummy.rotation.set(pitch, yaw, cantRad);
       dummy.updateMatrix();
       this.sleeperInst.setMatrixAt(instIdx++, dummy.matrix);
 
-      dummy.position.set(cx + TRACK_X.UP_MAIN, cy + 0.07, z);
+      dummy.position.set(cx + TRACK_X.UP_MAIN, cy + sinC * TRACK_X.UP_MAIN + 0.07, z);
       dummy.updateMatrix();
       this.sleeperInst.setMatrixAt(instIdx++, dummy.matrix);
 
-      // 駅構内の分岐待避線枕木
       const spread = this.getSidingSpreadFactor(z);
       if (spread > 0.05 && instIdx < 2395) {
-        const dSidX = cx + TRACK_X.DOWN_MAIN + (TRACK_X.DOWN_SIDING - TRACK_X.DOWN_MAIN) * spread;
-        const uSidX = cx + TRACK_X.UP_MAIN + (TRACK_X.UP_SIDING - TRACK_X.UP_MAIN) * spread;
+        const dSidOff = TRACK_X.DOWN_MAIN + (TRACK_X.DOWN_SIDING - TRACK_X.DOWN_MAIN) * spread;
+        const uSidOff = TRACK_X.UP_MAIN + (TRACK_X.UP_SIDING - TRACK_X.UP_MAIN) * spread;
 
-        dummy.position.set(dSidX, cy + 0.07, z);
+        dummy.position.set(cx + dSidOff, cy + sinC * dSidOff + 0.07, z);
         dummy.updateMatrix();
         this.sleeperInst.setMatrixAt(instIdx++, dummy.matrix);
 
-        dummy.position.set(uSidX, cy + 0.07, z);
+        dummy.position.set(cx + uSidOff, cy + sinC * uSidOff + 0.07, z);
         dummy.updateMatrix();
         this.sleeperInst.setMatrixAt(instIdx++, dummy.matrix);
       }
@@ -1503,7 +1662,7 @@ class KyushuRailwaySim {
     this.sleeperInst.count = instIdx;
     this.sleeperInst.instanceMatrix.needsUpdate = true;
 
-    // 6. 門型架線柱の更新（駅構内では幅を広げて待避線を跨ぐ）
+    // 6. 門型架線柱の更新
     const poleStartZ = Math.floor(startZ / 50) * 50;
     this.catenaryPoles.forEach((pole, idx) => {
       const pz = poleStartZ + idx * 50;
@@ -1525,34 +1684,34 @@ class KyushuRailwaySim {
       if (pz < startZ) pz += slotSpan;
       const cx = this.getTrackCenterX(pz);
       const cy = this.getTrackY(pz);
-      prop.position.set(cx + side * offset, cy - 0.55, pz);
+      prop.position.set(cx + side * offset, cy - 0.58, pz);
     });
   }
 
   /**
-   * 対向列車（右側・上り本線 TRACK_X.UP_MAIN: -2.1m を手前へ走行）の更新
-   * ※同方向線にはスポーンさせず、駅進入時の先行列車被りを完全に防止
+   * 対向列車（883系ソニック / 787系つばめ / 813系）の更新
+   * 全車両1両ずつ線路の高さY・勾配・カント角に完全接地させて高低差バグを解消
    */
   updateTrafficTrains(dt) {
     if (this.distance + 860 > this.nextOncomingSpawn) {
       const r = Math.random();
-      let mesh, speedKmh;
+      let trainObj, speedKmh;
       if (r < 0.38) {
-        mesh = this.createOncomingTrain('883');
+        trainObj = this.createDetailedTrain('883', 5, false);
         speedKmh = 115 + Math.random() * 15;
       } else if (r < 0.76) {
-        mesh = this.createOncomingTrain('787');
+        trainObj = this.createDetailedTrain('787', 5, false);
         speedKmh = 115 + Math.random() * 15;
       } else {
-        mesh = this.create813TrainMesh(false);
+        trainObj = this.createDetailedTrain('813', 3, false);
         speedKmh = 85 + Math.random() * 15;
       }
       const spawnZ = this.distance + 930;
-      this.scene.add(mesh);
+      this.scene.add(trainObj.root);
       this.oncomingTrains.push({
         z: spawnZ,
         speedMs: speedKmh / 3.6,
-        mesh
+        trainObj
       });
       this.nextOncomingSpawn = spawnZ + 720 + Math.random() * 650;
     }
@@ -1560,18 +1719,14 @@ class KyushuRailwaySim {
     for (let i = this.oncomingTrains.length - 1; i >= 0; i--) {
       const tr = this.oncomingTrains[i];
       tr.z -= tr.speedMs * dt;
-      const cx = this.getTrackCenterX(tr.z);
-      const cy = this.getTrackY(tr.z);
-      const nextCx = this.getTrackCenterX(tr.z - 1);
-      const nextCy = this.getTrackY(tr.z - 1);
 
-      tr.mesh.position.set(cx + TRACK_X.UP_MAIN, cy + 0.16, tr.z);
-      tr.mesh.rotation.y = Math.atan2(cx - nextCx, 1);
-      tr.mesh.rotation.x = Math.atan2(cy - nextCy, 1);
+      // 編成全車両を1両ごとに上り本線（TRACK_X.UP_MAIN: -2.1m）へ完全接地配置
+      this.placeArticulatedTrainOnTrack(tr.trainObj, tr.z, TRACK_X.UP_MAIN, false);
 
-      if (tr.z < this.distance - 140) {
-        this.scene.remove(tr.mesh);
-        tr.mesh.traverse((o) => {
+      // 最後尾車両（+110m後方）が自車の後方140mを通過したら破棄
+      if (tr.z + 110 < this.distance - 140) {
+        this.scene.remove(tr.trainObj.root);
+        tr.trainObj.root.traverse((o) => {
           if (o.geometry) o.geometry.dispose();
           if (o.material) o.material.dispose();
         });
@@ -1656,18 +1811,30 @@ class KyushuRailwaySim {
     return this.stations[0];
   }
 
+  /**
+   * カメラ更新（カント傾きによるロール角を運転台視界へリアル反映）
+   */
   updateCamera() {
     const z = this.distance;
-    const cx = this.getTrackCenterX(z) + this.getOwnTrackOffsetX(z);
-    const cy = this.getTrackY(z);
+    const ownOff = this.getOwnTrackOffsetX(z);
+    const { cantRad } = this.getCurveAndCantInfo(z);
+    const cantHeightOffset = Math.sin(cantRad) * ownOff;
+
+    const cx = this.getTrackCenterX(z) + ownOff;
+    const cy = this.getTrackY(z) + cantHeightOffset;
+
     const lookZ = z + 35;
-    const lookX = this.getTrackCenterX(lookZ) + this.getOwnTrackOffsetX(lookZ);
-    const lookY = this.getTrackY(lookZ);
+    const lookOff = this.getOwnTrackOffsetX(lookZ);
+    const lookCant = this.getCurveAndCantInfo(lookZ).cantRad;
+    const lookX = this.getTrackCenterX(lookZ) + lookOff;
+    const lookY = this.getTrackY(lookZ) + Math.sin(lookCant) * lookOff;
 
     const eyeHeights = [2.65, 3.35, 4.4];
     const h = eyeHeights[this.cameraMode];
     const vib = this.speedKmh > 1 ? Math.sin(performance.now() * 0.025) * 0.012 * (this.speedKmh / 100) : 0;
 
+    // カント角に応じてカメラの up ベクトルを傾け、カーブ時の車体傾斜を体感可能に
+    this.camera.up.set(-Math.sin(cantRad), Math.cos(cantRad), 0);
     this.camera.position.set(cx, cy + h + vib, z);
     this.camera.lookAt(lookX, lookY + h * 0.92, lookZ);
   }
@@ -1702,9 +1869,21 @@ class KyushuRailwaySim {
     const grade = this.getGradePermil(this.distance);
     document.getElementById('grade-val').textContent = `${grade >= 0 ? '+' : ''}${grade.toFixed(1)} ‰`;
 
+    // カント（傾き角度）および曲線半径のリアルタイム表示
+    const { radius, cantDeg } = this.getCurveAndCantInfo(this.distance);
+    const cantEl = document.getElementById('cant-val');
+    if (Math.abs(cantDeg) < 0.25 || !isFinite(radius)) {
+      cantEl.textContent = '0.0° (直線)';
+      cantEl.className = 'gauge-val';
+    } else {
+      const dirLabel = cantDeg > 0 ? '左' : '右';
+      cantEl.textContent = `${dirLabel}${Math.abs(cantDeg).toFixed(1)}° (R${radius}m)`;
+      cantEl.className = 'gauge-val tilt-active';
+    }
+
     const ownOff = this.getOwnTrackOffsetX(this.distance);
-    document.getElementById('track-val').textContent = ownOff > 3.5 ? '1番線 (待避線)' : '2番線 (下り本線)';
-    document.getElementById('score-val').textContent = `${this.stoppedCount} 駅`;
+    const laneText = ownOff > 3.5 ? '1番線' : '2番線';
+    document.getElementById('track-val').textContent = `${laneText} / ${this.stoppedCount}駅`;
   }
 
   setNotch(n) {
@@ -1739,7 +1918,6 @@ class KyushuRailwaySim {
     document.getElementById('btn-express').className = 'btn-mode' + (type === 'express' ? ' active-exp' : '');
     document.getElementById('btn-local').className = 'btn-mode' + (type === 'local' ? ' active-loc' : '');
 
-    // 自線が停車する駅では1番線待避列車を非表示にし、通過駅（2番線通過）時のみ表示して被りを完全防止
     this.stations.forEach((st) => {
       if (st.waitingTrainMesh) {
         st.waitingTrainMesh.visible = !this.isStoppingStation(st);
