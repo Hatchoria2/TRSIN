@@ -251,7 +251,7 @@ const SCENERY_ZONES = [
   { name: "海岸・オーシャン", sky: 0x70c5f8, fog: 0x9ad8fc, ground: 0x3b7a9e }
 ];
 
-// リアル東芝GTO-VVVFインバータ・牽引モーター・ジョイント音・ドアチャイム音源
+// JR九州813系（東芝GTO-VVVF個別制御）実車・動画再現サウンドエンジン
 class ToshibaGTOSoundEngine {
   constructor() {
     this.ctx = null;
@@ -259,24 +259,25 @@ class ToshibaGTOSoundEngine {
     this.masterGain = null;
     this.noiseBuffer = null;
 
-    // 東芝GTO多層オシレーター（非同期PWMの複雑な倍音とコーラス揺らぎ）
-    this.vvvfOscMain = null;
-    this.vvvfOscDetune = null;
+    // 東芝GTO-VVVF 多層オシレーター（PWMパルス列・1C1M個別制御の微妙な位相差）
+    this.vvvfOscA = null;
+    this.vvvfOscB = null;
     this.vvvfOscSub = null;
-    this.vvvfOscHarm = null;
+    this.vvvfOscPulse = null;
     this.vvvfLfo = null;
     this.vvvfLfoGain = null;
-    this.vvvfFormantFilter = null;
+    this.vvvfBandFilter = null;
     this.vvvfBodyFilter = null;
     this.vvvfGain = null;
 
-    // 牽引誘導モーター＆歯車音
-    this.motorOsc1 = null;
-    this.motorOsc2 = null;
+    // 誘導電動機＆TD平行カルダン歯車音（100km/h巡航時の「フォーーーン」という響き）
+    this.motorOscBase = null;
+    this.motorOscGear = null;
+    this.motorOscHarm = null;
     this.motorFilter = null;
     this.motorGain = null;
 
-    // レール走行ロードノイズ
+    // 車内環境・レール連続走行音
     this.rollFilter = null;
     this.rollGain = null;
   }
@@ -293,10 +294,10 @@ class ToshibaGTOSoundEngine {
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.28;
+    this.masterGain.gain.value = 0.34;
     this.masterGain.connect(this.ctx.destination);
 
-    // 共通ノイズバッファ生成（ピンクノイズ＋ホワイトノイズ）
+    // 空気音・レール走行ノイズ用ピンクノイズ生成
     const bufferSize = this.ctx.sampleRate * 2;
     this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
@@ -309,117 +310,125 @@ class ToshibaGTOSoundEngine {
       data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.14;
     }
 
-    // 1. 実車風・東芝GTO-VVVFインバータ回路
-    // 複数のインバータユニット（複数両のMT比）の微妙な位相差・揺らぎを模擬
+    // 1. 813系 東芝GTO-VVVFインバータ回路（1C1M個別制御の重厚なコーラス感）
+    this.vvvfBandFilter = this.ctx.createBiquadFilter();
+    this.vvvfBandFilter.type = 'peaking';
+    this.vvvfBandFilter.frequency.value = 540;
+    this.vvvfBandFilter.Q.value = 2.6;
+    this.vvvfBandFilter.gain.value = 9.5;
+
     this.vvvfBodyFilter = this.ctx.createBiquadFilter();
     this.vvvfBodyFilter.type = 'lowpass';
-    this.vvvfBodyFilter.frequency.value = 1400;
-    this.vvvfBodyFilter.Q.value = 1.2;
-
-    this.vvvfFormantFilter = this.ctx.createBiquadFilter();
-    this.vvvfFormantFilter.type = 'peaking';
-    this.vvvfFormantFilter.frequency.value = 540;
-    this.vvvfFormantFilter.Q.value = 3.2;
-    this.vvvfFormantFilter.gain.value = 8.5;
+    this.vvvfBodyFilter.frequency.value = 1580;
+    this.vvvfBodyFilter.Q.value = 1.3;
 
     this.vvvfGain = this.ctx.createGain();
     this.vvvfGain.gain.value = 0.0;
 
-    // 主キャリア（三角波＋矩形波の丸みでGTOサイリスタのスイッチング波形を再現）
-    this.vvvfOscMain = this.ctx.createOscillator();
-    this.vvvfOscMain.type = 'triangle';
-    this.vvvfOscMain.frequency.value = 340;
+    // 主GTOキャリア（第1軸・第2軸モーター用インバータ）
+    this.vvvfOscA = this.ctx.createOscillator();
+    this.vvvfOscA.type = 'triangle';
+    this.vvvfOscA.frequency.value = 285;
 
-    // 2台目ユニットの微デチューン（実車の2両分のGTOが重なる独特の厚み・うなり）
-    this.vvvfOscDetune = this.ctx.createOscillator();
-    this.vvvfOscDetune.type = 'triangle';
-    this.vvvfOscDetune.frequency.value = 342.4;
+    // 隣接インバータユニットの微デチューン（1C1M個別制御特有の厚み・うなり）
+    this.vvvfOscB = this.ctx.createOscillator();
+    this.vvvfOscB.type = 'triangle';
+    this.vvvfOscB.frequency.value = 287.1;
 
-    // 低域の重厚な「ブォーーン」成分（サブハーモニクス）
+    // 床下から車内へ響く重低音キャリア成分
     this.vvvfOscSub = this.ctx.createOscillator();
     this.vvvfOscSub.type = 'sine';
-    this.vvvfOscSub.frequency.value = 170;
+    this.vvvfOscSub.frequency.value = 142.5;
 
-    // 奇数次倍音（PWMパルス幅変調のザラつき感）
-    this.vvvfOscHarm = this.ctx.createOscillator();
-    this.vvvfOscHarm.type = 'sawtooth';
-    this.vvvfOscHarm.frequency.value = 680;
+    // GTOサイリスタ特有のスイッチング倍音
+    this.vvvfOscPulse = this.ctx.createOscillator();
+    this.vvvfOscPulse.type = 'sawtooth';
+    this.vvvfOscPulse.frequency.value = 570;
 
-    // LFO（微小な変調ゆらぎ・実車の電源リップル感）
+    // 微細な変調揺らぎ（架線電源リップル）
     this.vvvfLfo = this.ctx.createOscillator();
     this.vvvfLfo.type = 'sine';
-    this.vvvfLfo.frequency.value = 5.8;
+    this.vvvfLfo.frequency.value = 5.6;
     this.vvvfLfoGain = this.ctx.createGain();
-    this.vvvfLfoGain.gain.value = 2.2;
+    this.vvvfLfoGain.gain.value = 2.1;
     this.vvvfLfo.connect(this.vvvfLfoGain);
-    this.vvvfLfoGain.connect(this.vvvfOscMain.frequency);
-    this.vvvfLfoGain.connect(this.vvvfOscDetune.frequency);
+    this.vvvfLfoGain.connect(this.vvvfOscA.frequency);
+    this.vvvfLfoGain.connect(this.vvvfOscB.frequency);
 
-    const gMain = this.ctx.createGain();
-    gMain.gain.value = 0.45;
-    const gDetune = this.ctx.createGain();
-    gDetune.gain.value = 0.38;
+    const gA = this.ctx.createGain();
+    gA.gain.value = 0.44;
+    const gB = this.ctx.createGain();
+    gB.gain.value = 0.42;
     const gSub = this.ctx.createGain();
-    gSub.gain.value = 0.55;
-    const gHarm = this.ctx.createGain();
-    gHarm.gain.value = 0.14;
+    gSub.gain.value = 0.58;
+    const gPulse = this.ctx.createGain();
+    gPulse.gain.value = 0.14;
 
-    this.vvvfOscMain.connect(gMain);
-    this.vvvfOscDetune.connect(gDetune);
+    this.vvvfOscA.connect(gA);
+    this.vvvfOscB.connect(gB);
     this.vvvfOscSub.connect(gSub);
-    this.vvvfOscHarm.connect(gHarm);
+    this.vvvfOscPulse.connect(gPulse);
 
-    gMain.connect(this.vvvfFormantFilter);
-    gDetune.connect(this.vvvfFormantFilter);
-    gSub.connect(this.vvvfFormantFilter);
-    gHarm.connect(this.vvvfFormantFilter);
+    gA.connect(this.vvvfBandFilter);
+    gB.connect(this.vvvfBandFilter);
+    gSub.connect(this.vvvfBandFilter);
+    gPulse.connect(this.vvvfBandFilter);
 
-    this.vvvfFormantFilter.connect(this.vvvfBodyFilter);
+    this.vvvfBandFilter.connect(this.vvvfBodyFilter);
     this.vvvfBodyFilter.connect(this.vvvfGain);
     this.vvvfGain.connect(this.masterGain);
 
-    this.vvvfOscMain.start();
-    this.vvvfOscDetune.start();
+    this.vvvfOscA.start();
+    this.vvvfOscB.start();
     this.vvvfOscSub.start();
-    this.vvvfOscHarm.start();
+    this.vvvfOscPulse.start();
     this.vvvfLfo.start();
 
-    // 2. 誘導電動機（モーター）＆WN/TD平行カルダン歯車音
+    // 2. 誘導電動機＆TD平行カルダン駆動音（100km/h巡航時に澄んで響く走行音）
     this.motorGain = this.ctx.createGain();
     this.motorGain.gain.value = 0.0;
 
     this.motorFilter = this.ctx.createBiquadFilter();
     this.motorFilter.type = 'lowpass';
-    this.motorFilter.frequency.value = 980;
+    this.motorFilter.frequency.value = 1220;
 
-    this.motorOsc1 = this.ctx.createOscillator();
-    this.motorOsc1.type = 'sine';
-    this.motorOsc1.frequency.value = 60;
+    this.motorOscBase = this.ctx.createOscillator();
+    this.motorOscBase.type = 'sine';
+    this.motorOscBase.frequency.value = 58;
 
-    this.motorOsc2 = this.ctx.createOscillator();
-    this.motorOsc2.type = 'triangle';
-    this.motorOsc2.frequency.value = 120;
+    this.motorOscGear = this.ctx.createOscillator();
+    this.motorOscGear.type = 'triangle';
+    this.motorOscGear.frequency.value = 174;
 
-    const m2Gain = this.ctx.createGain();
-    m2Gain.gain.value = 0.22;
+    this.motorOscHarm = this.ctx.createOscillator();
+    this.motorOscHarm.type = 'sine';
+    this.motorOscHarm.frequency.value = 116;
 
-    this.motorOsc1.connect(this.motorFilter);
-    this.motorOsc2.connect(m2Gain);
-    m2Gain.connect(this.motorFilter);
+    const gearGain = this.ctx.createGain();
+    gearGain.gain.value = 0.25;
+    const harmGain = this.ctx.createGain();
+    harmGain.gain.value = 0.30;
+
+    this.motorOscBase.connect(this.motorFilter);
+    this.motorOscGear.connect(gearGain);
+    this.motorOscHarm.connect(harmGain);
+    gearGain.connect(this.motorFilter);
+    harmGain.connect(this.motorFilter);
     this.motorFilter.connect(this.motorGain);
     this.motorGain.connect(this.masterGain);
 
-    this.motorOsc1.start();
-    this.motorOsc2.start();
+    this.motorOscBase.start();
+    this.motorOscGear.start();
+    this.motorOscHarm.start();
 
-    // 3. レール連続走行ノイズ
+    // 3. 車内レール連続走行ノイズ（ロングレール・バラスト反響）
     const noiseSource = this.ctx.createBufferSource();
     noiseSource.buffer = this.noiseBuffer;
     noiseSource.loop = true;
 
     this.rollFilter = this.ctx.createBiquadFilter();
     this.rollFilter.type = 'lowpass';
-    this.rollFilter.frequency.value = 160;
+    this.rollFilter.frequency.value = 145;
 
     this.rollGain = this.ctx.createGain();
     this.rollGain.gain.value = 0.0;
@@ -432,42 +441,40 @@ class ToshibaGTOSoundEngine {
     this.initialized = true;
   }
 
-  // レール継ぎ目ジョイント音（「タタン」2軸衝撃音）
+  // レール継ぎ目ジョイント音（「タタン・タタン」車内反響付き）
   playJointClack(speedKmh, isSecondAxle = false) {
     if (!this.initialized || !this.ctx || !this.noiseBuffer || speedKmh < 2.0) return;
     const now = this.ctx.currentTime;
-    const intensity = Math.min(1.0, speedKmh / 95);
-    const pitchScale = isSecondAxle ? 0.94 : 1.04;
+    const intensity = Math.min(1.0, speedKmh / 100);
+    const pitchScale = isSecondAxle ? 0.93 : 1.05;
 
-    // 金属レール衝撃音（ノイズバースト＋バンドパス）
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime((480 + intensity * 260) * pitchScale, now);
-    bp.Q.value = 3.5;
+    bp.frequency.setValueAtTime((450 + intensity * 270) * pitchScale, now);
+    bp.Q.value = 3.2;
 
     const g = this.ctx.createGain();
     const vol = (0.14 + intensity * 0.26) * (isSecondAxle ? 0.85 : 1.0);
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(vol, now + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.068);
+    g.gain.linearRampToValueAtTime(vol, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
 
     src.connect(bp);
     bp.connect(g);
     g.connect(this.masterGain);
     src.start(now, Math.random() * 1.2, 0.08);
 
-    // 台車・車体床下の重低音ボディ共鳴（「ドンッ」）
     const thudOsc = this.ctx.createOscillator();
     thudOsc.type = 'sine';
-    thudOsc.frequency.setValueAtTime(98 * pitchScale, now);
-    thudOsc.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+    thudOsc.frequency.setValueAtTime(92 * pitchScale, now);
+    thudOsc.frequency.exponentialRampToValueAtTime(38, now + 0.078);
 
     const thudGain = this.ctx.createGain();
-    thudGain.gain.setValueAtTime(vol * 0.7, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    thudGain.gain.setValueAtTime(vol * 0.74, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.082);
 
     thudOsc.connect(thudGain);
     thudGain.connect(this.masterGain);
@@ -475,66 +482,122 @@ class ToshibaGTOSoundEngine {
     thudOsc.stop(now + 0.085);
   }
 
-  // ドア開閉チャイム（「ポーン」2音階ベル＋空気戸閉・戸開音）
+  // 813系実車仕様：開閉時ともに単音（1音）の落ち着いた「ポーン」チャイム＋空気式ドア動作音
   playDoorChime(isOpening) {
     this.init();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // 1. 「ポーン」（JR九州・近郊形／特急ドアチャイム風 澄んだ2音ベル）
-    const notes = isOpening ? [659.25, 523.25] : [523.25, 659.25]; // ミ→ド / ド→ミ
-    notes.forEach((freq, idx) => {
-      const start = now + idx * 0.24;
+    // ① JR九州813系 単音チャイム（「ポーン」：少し暗めで落ち着いた単音ベル）
+    const freq = 493.88; // B4（JR九州813系・811系等の落ち着いた単音チャイム音程）
+    const osc1 = this.ctx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
 
-      const osc1 = this.ctx.createOscillator();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, start);
+    const osc2 = this.ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2.0, now);
 
-      const osc2 = this.ctx.createOscillator();
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(freq * 2.0, start);
+    const g1 = this.ctx.createGain();
+    g1.gain.setValueAtTime(0.001, now);
+    g1.gain.linearRampToValueAtTime(0.24, now + 0.015);
+    g1.gain.exponentialRampToValueAtTime(0.0008, now + 1.05);
 
-      const g1 = this.ctx.createGain();
-      g1.gain.setValueAtTime(0.001, start);
-      g1.gain.linearRampToValueAtTime(0.24, start + 0.015);
-      g1.gain.exponentialRampToValueAtTime(0.0008, start + 0.85);
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.001, now);
+    g2.gain.linearRampToValueAtTime(0.032, now + 0.01);
+    g2.gain.exponentialRampToValueAtTime(0.0005, now + 0.38);
 
-      const g2 = this.ctx.createGain();
-      g2.gain.setValueAtTime(0.001, start);
-      g2.gain.linearRampToValueAtTime(0.045, start + 0.01);
-      g2.gain.exponentialRampToValueAtTime(0.0005, start + 0.35);
+    osc1.connect(g1);
+    osc2.connect(g2);
+    g1.connect(this.masterGain);
+    g2.connect(this.masterGain);
 
-      osc1.connect(g1);
-      osc2.connect(g2);
-      g1.connect(this.masterGain);
-      g2.connect(this.masterGain);
+    osc1.start(now);
+    osc1.stop(now + 1.08);
+    osc2.start(now);
+    osc2.stop(now + 0.40);
 
-      osc1.start(start);
-      osc1.stop(start + 0.88);
-      osc2.start(start);
-      osc2.stop(start + 0.38);
-    });
-
-    // 2. エア式ドアエンジンの「プシューッ…ゴトン」音
+    // ② 電磁弁の切替音「カシュッ」＋ 空気シリンダー排気「プシューーーッ」
+    const actionDelay = 0.22;
     if (this.noiseBuffer) {
-      const airStart = now + 0.35;
+      const valveStart = now + actionDelay;
+      const valveSrc = this.ctx.createBufferSource();
+      valveSrc.buffer = this.noiseBuffer;
+
+      const valveFilter = this.ctx.createBiquadFilter();
+      valveFilter.type = 'highpass';
+      valveFilter.frequency.setValueAtTime(2300, valveStart);
+
+      const valveGain = this.ctx.createGain();
+      valveGain.gain.setValueAtTime(0.001, valveStart);
+      valveGain.gain.linearRampToValueAtTime(0.22, valveStart + 0.014);
+      valveGain.gain.exponentialRampToValueAtTime(0.001, valveStart + 0.14);
+
+      valveSrc.connect(valveFilter);
+      valveFilter.connect(valveGain);
+      valveGain.connect(this.masterGain);
+      valveSrc.start(valveStart, 0.1, 0.16);
+
+      // 空気シリンダー動作音
+      const airStart = valveStart + 0.08;
+      const airDur = isOpening ? 0.98 : 1.22;
       const airSrc = this.ctx.createBufferSource();
       airSrc.buffer = this.noiseBuffer;
 
       const airFilter = this.ctx.createBiquadFilter();
       airFilter.type = 'bandpass';
-      airFilter.frequency.setValueAtTime(1850, airStart);
-      airFilter.Q.value = 1.6;
+      airFilter.frequency.setValueAtTime(1600, airStart);
+      airFilter.frequency.linearRampToValueAtTime(1080, airStart + airDur);
+      airFilter.Q.value = 1.45;
 
       const airGain = this.ctx.createGain();
       airGain.gain.setValueAtTime(0.001, airStart);
-      airGain.gain.linearRampToValueAtTime(0.14, airStart + 0.08);
-      airGain.gain.exponentialRampToValueAtTime(0.001, airStart + 0.82);
+      airGain.gain.linearRampToValueAtTime(0.18, airStart + 0.11);
+      airGain.gain.setValueAtTime(0.15, airStart + airDur * 0.68);
+      airGain.gain.exponentialRampToValueAtTime(0.0008, airStart + airDur);
 
       airSrc.connect(airFilter);
       airFilter.connect(airGain);
       airGain.connect(this.masterGain);
-      airSrc.start(airStart, 0, 0.85);
+      airSrc.start(airStart, 0.2, airDur + 0.05);
+    }
+
+    // ③ 扉が戸当たりゴム・戸袋に収まる重厚な「バタン！（ドンッ）」音
+    const slamTime = now + actionDelay + (isOpening ? 1.02 : 1.24);
+    const slamOsc = this.ctx.createOscillator();
+    slamOsc.type = 'sine';
+    slamOsc.frequency.setValueAtTime(isOpening ? 74 : 88, slamTime);
+    slamOsc.frequency.exponentialRampToValueAtTime(32, slamTime + 0.15);
+
+    const slamGain = this.ctx.createGain();
+    slamGain.gain.setValueAtTime(0.001, slamTime);
+    slamGain.gain.linearRampToValueAtTime(isOpening ? 0.26 : 0.38, slamTime + 0.008);
+    slamGain.gain.exponentialRampToValueAtTime(0.0008, slamTime + 0.17);
+
+    slamOsc.connect(slamGain);
+    slamGain.connect(this.masterGain);
+    slamOsc.start(slamTime);
+    slamOsc.stop(slamTime + 0.19);
+
+    // 戸閉時のラッチ金属音（「ガチャン」）
+    if (!isOpening && this.noiseBuffer) {
+      const latchSrc = this.ctx.createBufferSource();
+      latchSrc.buffer = this.noiseBuffer;
+      const latchFilter = this.ctx.createBiquadFilter();
+      latchFilter.type = 'bandpass';
+      latchFilter.frequency.setValueAtTime(1320, slamTime);
+      latchFilter.Q.value = 3.8;
+
+      const latchGain = this.ctx.createGain();
+      latchGain.gain.setValueAtTime(0.001, slamTime);
+      latchGain.gain.linearRampToValueAtTime(0.28, slamTime + 0.006);
+      latchGain.gain.exponentialRampToValueAtTime(0.001, slamTime + 0.095);
+
+      latchSrc.connect(latchFilter);
+      latchFilter.connect(latchGain);
+      latchGain.connect(this.masterGain);
+      latchSrc.start(slamTime, 0.5, 0.11);
     }
   }
 
@@ -547,76 +610,70 @@ class ToshibaGTOSoundEngine {
     const now = this.ctx.currentTime;
     const isPowering = !doorsOpen && notch > 0;
     const isRegenBraking = !doorsOpen && notch < 0 && speedKmh > 6.0;
-    const activeEffort = isPowering
-      ? (0.48 + (notch / 5) * 0.52)
+    const effort = isPowering
+      ? (0.55 + (notch / 5) * 0.45)
       : isRegenBraking
-        ? (0.38 + (Math.min(7, Math.abs(notch)) / 7) * 0.5)
+        ? (0.44 + (Math.min(7, Math.abs(notch)) / 7) * 0.46)
         : 0;
 
-    // 実車東芝GTOの多段非同期変調 → 同期3パルス → 同期1パルス遷移
-    let carrierFreq = 325;
+    // 813系 東芝GTO-VVVF（起動時の間延びした立ち上がり → 5段非同期変調 → 同期3パルス → 1パルス）
+    let carrierFreq = 285;
     let vvvfVol = 0;
-    let formantFreq = 520;
+    let formantFreq = 450;
 
-    if (activeEffort > 0 && speedKmh < 82) {
-      if (speedKmh < 11) {
-        // 起動直後の重厚な非同期低音（ブォーーン：325Hz → 360Hz）
-        carrierFreq = 325 + (speedKmh / 11) * 35;
-        formantFreq = 420;
-        vvvfVol = 0.36 * activeEffort;
-      } else if (speedKmh < 18) {
-        // 非同期 第1段アップ（グォーン：435Hz → 475Hz）
-        carrierFreq = 435 + ((speedKmh - 11) / 7) * 40;
-        formantFreq = 510;
-        vvvfVol = 0.35 * activeEffort;
-      } else if (speedKmh < 25) {
-        // 非同期 第2段アップ（545Hz → 595Hz）
-        carrierFreq = 545 + ((speedKmh - 18) / 7) * 50;
-        formantFreq = 610;
-        vvvfVol = 0.33 * activeEffort;
-      } else if (speedKmh < 32) {
-        // 非同期 第3段アップ（665Hz → 725Hz）
-        carrierFreq = 665 + ((speedKmh - 25) / 7) * 60;
-        formantFreq = 720;
-        vvvfVol = 0.31 * activeEffort;
-      } else if (speedKmh < 40) {
-        // 非同期 第4段アップ（最高キャリア域：790Hz → 865Hz）
-        carrierFreq = 790 + ((speedKmh - 32) / 8) * 75;
-        formantFreq = 840;
-        vvvfVol = 0.28 * activeEffort;
-      } else if (speedKmh < 56) {
-        // 同期3パルスモード（音程が一度落ち着き、回転数に比例して上昇）
-        carrierFreq = 430 + ((speedKmh - 40) / 16) * 185;
+    if (effort > 0 && speedKmh < 76) {
+      if (speedKmh < 11.5) {
+        carrierFreq = 285 + (speedKmh / 11.5) * 34;
+        formantFreq = 400;
+        vvvfVol = 0.42 * effort;
+      } else if (speedKmh < 18.0) {
+        carrierFreq = 405 + ((speedKmh - 11.5) / 6.5) * 42;
+        formantFreq = 490;
+        vvvfVol = 0.41 * effort;
+      } else if (speedKmh < 24.5) {
+        carrierFreq = 525 + ((speedKmh - 18.0) / 6.5) * 48;
+        formantFreq = 585;
+        vvvfVol = 0.39 * effort;
+      } else if (speedKmh < 31.5) {
+        carrierFreq = 650 + ((speedKmh - 24.5) / 7.0) * 56;
+        formantFreq = 690;
+        vvvfVol = 0.37 * effort;
+      } else if (speedKmh < 39.5) {
+        carrierFreq = 785 + ((speedKmh - 31.5) / 8.0) * 85;
+        formantFreq = 820;
+        vvvfVol = 0.34 * effort;
+      } else if (speedKmh < 54.0) {
+        carrierFreq = 435 + ((speedKmh - 39.5) / 14.5) * 195;
         formantFreq = 560;
-        vvvfVol = 0.24 * activeEffort;
+        vvvfVol = 0.29 * effort;
       } else {
-        // 同期1パルス移行（低い唸りへ移行しつつ自然にフェードアウト）
-        carrierFreq = 290 + ((speedKmh - 56) / 26) * 145;
+        carrierFreq = 295 + ((speedKmh - 54.0) / 22.0) * 145;
         formantFreq = 450;
-        vvvfVol = Math.max(0, (1 - (speedKmh - 56) / 26)) * 0.21 * activeEffort;
+        vvvfVol = Math.max(0, (1 - (speedKmh - 54.0) / 22.0)) * 0.25 * effort;
       }
     }
 
-    // 周波数を滑らかに遷移（非同期段の切り替えに実車らしい追従感を付与）
-    this.vvvfOscMain.frequency.setTargetAtTime(carrierFreq, now, 0.032);
-    this.vvvfOscDetune.frequency.setTargetAtTime(carrierFreq * 1.0065, now, 0.035);
-    this.vvvfOscSub.frequency.setTargetAtTime(carrierFreq * 0.5, now, 0.035);
-    this.vvvfOscHarm.frequency.setTargetAtTime(carrierFreq * 2.0, now, 0.032);
-    this.vvvfFormantFilter.frequency.setTargetAtTime(formantFreq, now, 0.05);
-    this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.055);
+    this.vvvfOscA.frequency.setTargetAtTime(carrierFreq, now, 0.032);
+    this.vvvfOscB.frequency.setTargetAtTime(carrierFreq * 1.0065, now, 0.036);
+    this.vvvfOscSub.frequency.setTargetAtTime(carrierFreq * 0.5, now, 0.036);
+    this.vvvfOscPulse.frequency.setTargetAtTime(carrierFreq * 2.0, now, 0.032);
+    this.vvvfBandFilter.frequency.setTargetAtTime(formantFreq, now, 0.05);
+    this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.052);
 
-    // 誘導モーター＆カルダン駆動音（速度連動）
-    const motorBaseFreq = 54 + speedKmh * 6.2;
+    // 誘導電動機＆TD平行カルダン駆動音（80〜100km/h巡航時に「フォーーーン」と車内に響く）
+    const motorBaseFreq = 50 + speedKmh * 6.5;
+    const cruisePresence = speedKmh > 42 ? Math.min(0.28, ((speedKmh - 42) / 58) * 0.28) : 0;
     const motorVol = speedKmh > 0.5
-      ? Math.min(0.34, (speedKmh / 115) * 0.17 + activeEffort * 0.16)
+      ? Math.min(0.42, cruisePresence + effort * 0.16)
       : 0;
-    this.motorOsc1.frequency.setTargetAtTime(motorBaseFreq, now, 0.045);
-    this.motorOsc2.frequency.setTargetAtTime(motorBaseFreq * 2.01, now, 0.045);
-    this.motorGain.gain.setTargetAtTime(motorVol, now, 0.065);
+    this.motorOscBase.frequency.setTargetAtTime(motorBaseFreq, now, 0.045);
+    this.motorOscGear.frequency.setTargetAtTime(motorBaseFreq * 2.5, now, 0.045);
+    this.motorOscHarm.frequency.setTargetAtTime(motorBaseFreq * 2.0, now, 0.045);
+    this.motorGain.gain.setTargetAtTime(motorVol, now, 0.06);
 
-    // レール連続走行ノイズ
-    const rollVol = speedKmh > 0.5 ? Math.min(0.46, (speedKmh / 130) * 0.43) : 0;
-    const rollCutoff = 135 + speedKmh * 5.4;
+    // 車内レール連続走行ノイズ
+    const rollVol = speedKmh > 0.5 ? Math.min(0.44, (speedKmh / 130) * 0.40) : 0;
+    const rollCutoff = 125 + speedKmh * 5.0;
     this.rollGain.gain.setTargetAtTime(rollVol, now, 0.08);
     this.rollFilter.frequency.setTargetAtTime(rollCutoff, now, 0.08);
   }
@@ -1786,7 +1843,6 @@ class KyushuRailwaySim {
     const is787 = (series === '787');
     const is813 = (series === '813');
 
-    // MeshPhysicalMaterial でクリアコート塗装の深い光沢を再現
     const bodyMat = is883
       ? new THREE.MeshPhysicalMaterial({
           map: this.side883Tex,
@@ -1852,7 +1908,6 @@ class KyushuRailwaySim {
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
     const silverMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, metalness: 0.88, roughness: 0.16 });
 
-    // 高輝度点灯ランプ＆グロー効果用マテリアル
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const fogLightMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
     const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
@@ -2060,7 +2115,6 @@ class KyushuRailwaySim {
           const fogR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.24), showTailLight ? tailLightMat : fogLightMat);
           fogR.position.set(0.94, 1.14, lightZ + endSign * 0.02);
 
-          // ライト光芒（ハロー）追加
           const glowZ = lightZ + endSign * 0.18;
           const glowSize = showTailLight ? 1.0 : 1.75;
           addLightGlow(carGroup, -0.94, 1.32, glowZ, glowSize, showTailLight);
