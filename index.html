@@ -1691,7 +1691,7 @@ class KyushuRailwaySim {
     if (this.notch > 0) {
       const maxPower = this.trainType === 'express' ? 3.45 : 3.65;
       // 高速域でも出力が落ちにくい定電力＋高トルクカーブ（120km/hでも約82%の出力を維持）
-      const speedFactor = Math.max(0.76, 1.04 - Math.pow(this.speedKmh / 240, 1.6));
+      const speedFactor = Math.max(1, 1.04 - Math.pow(this.speedKmh / 240, 1.6));
       cmdAccel = (this.notch / 5) * maxPower * speedFactor;
     } else if (this.notch < 0) {
       const maxBrake = this.notch === -8 ? 5.6 : 4.2;
