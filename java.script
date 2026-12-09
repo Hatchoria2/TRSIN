@@ -237,16 +237,15 @@ const KYUSHU_LOOP_STATIONS = [
 
 /**
  * 線路中心Xオフセット（左側通行）
- * ターミナル駅では島式ホーム幅（5.2m）を広く確保し、車両（幅2.88m）がホームに絶対めり込まない建築限界を確保
- * 1番線(+11.4m) - [島式ホーム:+8.6m(幅3.4m)] - 2番線(+5.8m) - [中ホーム:+3.8m(幅1.7m)] - 3番線(+1.9m) | 4番線(-1.9m) ...
+ * 1番線(+11.4m) - [島式ホーム:+8.6m] - 2番線(+5.8m) - [中ホーム:+3.85m] - 3番線(+1.9m) | 4番線(-1.9m) ...
  */
 const TRACK_X = {
-  DOWN_OUTER:  11.4, // 1番線（高架ターミナル外側待避線）
-  DOWN_SIDING:  5.8, // 2番線（待避線・ワイド島式ホーム内側）
-  DOWN_MAIN:    1.9, // 3番線（下り本線）
-  UP_MAIN:     -1.9, // 4番線（上り本線）
-  UP_SIDING:   -5.8, // 5番線（上り待避線）
-  UP_OUTER:   -11.4  // 6番線（高架ターミナル上り外側線）
+  DOWN_OUTER:  11.4,
+  DOWN_SIDING:  5.8,
+  DOWN_MAIN:    1.9,
+  UP_MAIN:     -1.9,
+  UP_SIDING:   -5.8,
+  UP_OUTER:   -11.4
 };
 
 const SCENERY_ZONES = [
@@ -274,14 +273,12 @@ class KyushuRailwaySim {
     this.nextStationSeq = 0;
 
     this.catenaryPoles = [];
-    this.viaductPiers = [];
     this.sceneryProps = [];
     this.stationMeshes = new Map();
     this.oncomingTrains = [];
     this.nextOncomingSpawn = 650;
 
     this.turnoutShock = 0;
-    this.lastJointIndex = -1;
     this.audioCtx = null;
 
     this.initThree();
@@ -290,6 +287,8 @@ class KyushuRailwaySim {
     this.buildSleepersAndPoles();
     this.extendRoute(4600);
     this.setupInputs();
+    this.updateTrackGeometry();
+    this.updateCamera();
     this.updateHUD();
 
     this.lastTime = performance.now();
@@ -305,7 +304,7 @@ class KyushuRailwaySim {
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 1250);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.appendChild(this.renderer.domElement);
 
     const hemi = new THREE.HemisphereLight(0xeef7ff, 0x4b5c47, 0.96);
@@ -523,13 +522,12 @@ class KyushuRailwaySim {
     }
     this.terminalGlassTex = new THREE.CanvasTexture(bldgCanvas);
 
-    // 7. ホーム上のコンビニ店舗テクスチャ（ファミマ／セブン風）
+    // 7. ホーム上のコンビニ店舗テクスチャ
     const cvsCanvas = document.createElement('canvas');
     cvsCanvas.width = 512; cvsCanvas.height = 256;
     const cv = cvsCanvas.getContext('2d');
     cv.fillStyle = '#f8fafc';
     cv.fillRect(0, 0, 512, 256);
-    // 看板3色ストライプ（緑・白・青）
     cv.fillStyle = '#00a651';
     cv.fillRect(0, 0, 512, 34);
     cv.fillStyle = '#ffffff';
@@ -540,19 +538,18 @@ class KyushuRailwaySim {
     cv.font = 'bold 26px sans-serif';
     cv.textAlign = 'center';
     cv.fillText('JR-MART / CONVENIENCE', 256, 26);
-    // ガラス自動ドア・陳列棚
+
     cv.fillStyle = '#1e293b';
     cv.fillRect(36, 82, 180, 168);
     cv.fillStyle = '#38bdf8';
     cv.fillRect(42, 88, 168, 156);
-    // 店内の商品棚・照明
     cv.fillStyle = '#fef08a';
     cv.fillRect(48, 96, 156, 22);
     cv.fillStyle = '#f97316';
     cv.fillRect(54, 145, 65, 85);
     cv.fillStyle = '#22c55e';
     cv.fillRect(130, 145, 70, 85);
-    // 右側ウィンドウ
+
     cv.fillStyle = '#0f172a';
     cv.fillRect(246, 82, 230, 120);
     cv.fillStyle = '#7dd3fc';
@@ -562,9 +559,6 @@ class KyushuRailwaySim {
     this.convenienceTex = new THREE.CanvasTexture(cvsCanvas);
   }
 
-  /**
-   * 急カーブ強化（タイトな連続S字・複合カーブ）
-   */
   getTrackCenterX(z) {
     return (
       Math.sin(z * 0.00235) * 92 +
@@ -573,9 +567,6 @@ class KyushuRailwaySim {
     );
   }
 
-  /**
-   * 曲線半径 R (m) と大カント傾き角（最大約 9.5度）
-   */
   getCurveAndCantInfo(z) {
     const h = 2.0;
     const xm = this.getTrackCenterX(z - h);
@@ -597,16 +588,12 @@ class KyushuRailwaySim {
     return { curvature, radius, cantRad, cantDeg };
   }
 
-  /**
-   * 大きな高低差（標高 4m〜58m のダイナミックな勾配＋高架ターミナル駅は高架レベルへ持ち上げ）
-   */
   getTrackY(z) {
     let baseH =
       Math.sin(z * 0.00145) * 16.5 +
       Math.cos(z * 0.00052) * 19.0 +
       32.0;
 
-    // 大きな駅（ターミナル駅）は必ず高架高さ（最低でも地表から+12m以上）を確保
     for (let i = 0; i < this.stations.length; i++) {
       const st = this.stations[i];
       if (!st.isTerminal) continue;
@@ -620,14 +607,10 @@ class KyushuRailwaySim {
     return baseH;
   }
 
-  /**
-   * 沿線の地表高さ（高架区間では線路より 10〜16m 下に大地が広がる）
-   */
   getGroundBaseY(z) {
     const trackY = this.getTrackY(z);
     let clearance = 0.65;
 
-    // 大きな駅（ターミナル駅）とその前後アプローチ区間は高架橋（地面より12m高い）
     for (let i = 0; i < this.stations.length; i++) {
       const st = this.stations[i];
       if (!st.isTerminal) continue;
@@ -638,17 +621,12 @@ class KyushuRailwaySim {
       }
     }
 
-    // 山岳・渓谷ゾーン（距離周期）でも高い築堤・橋梁区間を演出
     const bridgeWave = Math.sin(z * 0.0009);
     if (bridgeWave > 0.55) {
       clearance = Math.max(clearance, (bridgeWave - 0.55) * 26.0);
     }
 
     return trackY - clearance;
-  }
-
-  isElevatedAt(z) {
-    return (this.getTrackY(z) - this.getGroundBaseY(z)) > 3.2;
   }
 
   getGradePermil(z) {
@@ -784,7 +762,6 @@ class KyushuRailwaySim {
     this.sleeperInst.renderOrder = 2;
     this.scene.add(this.sleeperInst);
 
-    // 高架橋コンクリート橋脚インスタンス
     const pierGeo = new THREE.BoxGeometry(2.2, 22, 1.8);
     const pierMat = new THREE.MeshLambertMaterial({ color: 0x7c8b99 });
     this.pierInst = new THREE.InstancedMesh(pierGeo, pierMat, 120);
@@ -808,7 +785,6 @@ class KyushuRailwaySim {
       this.catenaryPoles.push(g);
     }
 
-    // 変化する沿線プロップ（高層ビル・民家・杉林・ヤシの木・灯台など）
     const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x4e342e });
     const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32 });
     const bldgMats = [
@@ -968,9 +944,6 @@ class KyushuRailwaySim {
     return tex;
   }
 
-  /**
-   * 電光LED発車案内標テクスチャ（種別・時刻・行先・番線）
-   */
   createDepartureBoardTexture(st) {
     const canvas = document.createElement('canvas');
     canvas.width = 512; canvas.height = 192;
@@ -982,7 +955,6 @@ class KyushuRailwaySim {
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, 506, 186);
 
-    // 上段：先発（特急）
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(16, 22, 92, 36);
     ctx.fillStyle = '#ffffff';
@@ -999,9 +971,8 @@ class KyushuRailwaySim {
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(st.assignedBansen, 424, 49);
+    ctx.fillText(st.assignedBansen || '1番線', 424, 49);
 
-    // 下段：次発（普通）
     ctx.fillStyle = '#2563eb';
     ctx.fillRect(16, 78, 92, 36);
     ctx.fillStyle = '#ffffff';
@@ -1014,13 +985,12 @@ class KyushuRailwaySim {
 
     ctx.fillStyle = '#fb923c';
     ctx.font = 'bold 26px "Hiragino Kaku Gothic ProN", sans-serif';
-    ctx.fillText(`各駅停車`, 216, 105);
+    ctx.fillText('各駅停車', 216, 105);
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 24px sans-serif';
     ctx.fillText('2番線', 424, 105);
 
-    // 下部スクロールテロップ風
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(12, 134, 488, 42);
     ctx.fillStyle = '#facc15';
@@ -1146,15 +1116,11 @@ class KyushuRailwaySim {
     return ptGroup;
   }
 
-  /**
-   * ワイドホーム上のコンビニ・自販機・待合室・電光LED発車案内標を配置
-   */
   buildPlatformAmenities(st, group, platCenterX, isWidePlatform) {
     const depTex = this.createDepartureBoardTexture(st);
     const depMat = new THREE.MeshBasicMaterial({ map: depTex });
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
 
-    // 電光LED発車案内標（吊り下げ式・2箇所）
     [-22, 22].forEach((zOff) => {
       const bz = st.z + zOff;
       const bcx = this.getTrackCenterX(bz);
@@ -1180,7 +1146,6 @@ class KyushuRailwaySim {
       group.add(boardGrp);
     });
 
-    // ワイドホーム（幅3.4m以上）にはコンビニ店舗・自販機・ベンチを配置
     if (isWidePlatform) {
       const sz = st.z + 4;
       const scx = this.getTrackCenterX(sz);
@@ -1191,7 +1156,6 @@ class KyushuRailwaySim {
       const shopMat = new THREE.MeshBasicMaterial({ map: this.convenienceTex });
       const wallMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
 
-      // コンビニ店舗本体（幅1.8m × 高さ2.6m × 長さ11m：ホーム幅3.4mの内側に余裕で収まるサイズ）
       const storeBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 11.0), wallMat);
       storeBody.position.y = 1.3;
 
@@ -1208,7 +1172,6 @@ class KyushuRailwaySim {
       shopGrp.rotation.y = syaw;
       group.add(shopGrp);
 
-      // 自販機コーナー（2台並び）
       const vz = st.z - 12;
       const vcx = this.getTrackCenterX(vz);
       const vcy = this.getTrackY(vz);
@@ -1225,9 +1188,6 @@ class KyushuRailwaySim {
     }
   }
 
-  /**
-   * 高架ターミナル駅舎ビル・橋上コンコース・トレインシェッド大屋根
-   */
   buildTerminalStationBuilding(st, group) {
     const cx = this.getTrackCenterX(st.z);
     const cy = this.getTrackY(st.z);
@@ -1252,7 +1212,6 @@ class KyushuRailwaySim {
       roughness: 0.15
     });
 
-    // 高架階から地上まで伸びる大型ガラス駅ビル（建築限界の外側 ±23.5m に配置し干渉ゼロ）
     const mainBldg = new THREE.Mesh(new THREE.BoxGeometry(14, 30, 108), glassWallMat);
     mainBldg.position.set(23.5, 3.0, 0);
     const roofParapet = new THREE.Mesh(new THREE.BoxGeometry(14.6, 1.2, 108.6), concreteMat);
@@ -1272,14 +1231,12 @@ class KyushuRailwaySim {
     subBldg.position.set(-22.5, 1.0, 0);
     buildingGroup.add(subBldg);
 
-    // 橋上駅舎コンコース
     const concourse = new THREE.Mesh(new THREE.BoxGeometry(32, 4.5, 24), glassWallMat);
     concourse.position.set(0, 8.4, -14);
     const concourseFloor = new THREE.Mesh(new THREE.BoxGeometry(32.4, 0.6, 24.4), concreteMat);
     concourseFloor.position.set(0, 6.0, -14);
     buildingGroup.add(concourse, concourseFloor);
 
-    // 全6番線を覆う巨大ガラス大屋根（幅29.5m）
     const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(29.5, 0.35, 156), glassCanopyMat);
     shedRoof.position.set(0, 10.0, 0);
     buildingGroup.add(shedRoof);
@@ -1306,43 +1263,24 @@ class KyushuRailwaySim {
     const halfPlat = st.isTerminal ? 136 : 84;
 
     if (st.isTerminal) {
-      // 【高架ターミナル駅】車両幅(2.88m)と完全に干渉しないワイド島式ホーム設計
-      // 1番線(+11.4m) 外側ホーム (+14.4m, 幅2.8m -> 端は+13.0m, 1番線車体端は+12.84m)
       group.add(
         this.buildCurvedPlatformStrip(st.z, halfPlat, 14.4, 2.8, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 13.15, 0.16, 1.14, yellowLineMat)
-      );
-      // 1番線(+11.4m)と2番線(+5.8m)の間のワイド島式ホーム (+8.6m, 幅2.6m -> 端は+9.9mと+7.3m、両側車両と完全クリア)
-      group.add(
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 13.15, 0.16, 1.14, yellowLineMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, 8.6, 2.6, 1.12, platMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, 9.75, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 7.45, 0.14, 1.14, yellowLineMat)
-      );
-      // 2番線(+5.8m)と3番線(+1.9m)の間の島式ホーム (+3.85m, 幅1.05m -> 端は+4.37mと+3.33m)
-      group.add(
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 3.85, 1.05, 1.12, platMat)
-      );
-      // 4番線(-1.9m)と5番線(-5.8m)の間の島式ホーム (-3.85m, 幅1.05m)
-      group.add(
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -3.85, 1.05, 1.12, platMat)
-      );
-      // 5番線(-5.8m)と6番線(-11.4m)の間のワイド島式ホーム (-8.6m, 幅2.6m)
-      group.add(
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 7.45, 0.14, 1.14, yellowLineMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 3.85, 1.05, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -3.85, 1.05, 1.12, platMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, -8.6, 2.6, 1.12, platMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, -7.45, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -9.75, 0.14, 1.14, yellowLineMat)
-      );
-      // 6番線(-11.4m) 外側ホーム (-14.4m, 幅2.8m)
-      group.add(
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -9.75, 0.14, 1.14, yellowLineMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, -14.4, 2.8, 1.12, platMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, -13.15, 0.16, 1.14, yellowLineMat)
       );
 
-      // ワイドホーム上のコンビニ・自販機・電光LED発車案内標
       this.buildPlatformAmenities(st, group, 8.6, true);
       this.buildPlatformAmenities(st, group, -8.6, true);
 
-      // 多重ポイント分岐器
       group.add(
         this.buildTurnoutPoint3D(st.z - 225, TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, true),
         this.buildTurnoutPoint3D(st.z - 200, TRACK_X.DOWN_SIDING, TRACK_X.DOWN_OUTER, true),
@@ -1354,7 +1292,6 @@ class KyushuRailwaySim {
 
       this.buildTerminalStationBuilding(st, group);
     } else {
-      // 【通常駅】ワイド外側ホーム (+8.8m / -8.8m, 幅3.0m -> 端は±7.3m, 1番線±5.8m車体端±7.24mと完全クリア)
       group.add(
         this.buildCurvedPlatformStrip(st.z, halfPlat, 8.8, 3.0, 1.12, platMat),
         this.buildCurvedPlatformStrip(st.z, halfPlat, 7.45, 0.18, 1.14, yellowLineMat),
@@ -1362,7 +1299,6 @@ class KyushuRailwaySim {
         this.buildCurvedPlatformStrip(st.z, halfPlat, -7.45, 0.18, 1.14, yellowLineMat)
       );
 
-      // 通常駅にも電光LED発車案内標を設置
       this.buildPlatformAmenities(st, group, 8.8, false);
 
       group.add(
@@ -1390,7 +1326,6 @@ class KyushuRailwaySim {
       }
     }
 
-    // JR九州風 駅名標
     const signTex = this.createJRKyushuSignTexture(st);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const postMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
@@ -1423,7 +1358,6 @@ class KyushuRailwaySim {
       group.add(signGroup);
     });
 
-    // 駅停車中の他列車（軌道中心線上に正確に配置し、ホームめり込みゼロ）
     if (st.isTerminal) {
       const candidateLanes = [
         { offset: TRACK_X.DOWN_OUTER, series: '813', cars: 3 },
@@ -1451,9 +1385,6 @@ class KyushuRailwaySim {
     this.stationMeshes.set(st.seq, group);
   }
 
-  /**
-   * 極限造形車両ビルダー（883系ソニック / 787系つばめ / 813系）
-   */
   createDetailedTrain(series, numCars, isDownDirection = false) {
     const root = new THREE.Group();
     const cars = [];
@@ -1721,7 +1652,6 @@ class KyushuRailwaySim {
     const segs = this.ribbonSegments;
     const step = (endZ - startZ) / segs;
 
-    // 沿線風景ゾーンの色味を適用
     const zone = this.getSceneryZoneAt(this.distance);
     this.scene.background.setHex(zone.sky);
     this.scene.fog.color.setHex(zone.fog);
@@ -1753,10 +1683,8 @@ class KyushuRailwaySim {
       const sinC = Math.sin(cantRad);
       const cantY = (xOff) => cy + sinC * xOff;
 
-      // 1. 大地（高架区間では線路より12m下の地表面）
       setStrip(this.groundRibbon, i, cx - 280, groundY, z, cx + 280, groundY, 28, 0.05);
 
-      // 2. バラスト道床＆高架コンクリートスラブ床版
       const shoulderOffset = 3.9 + spread * (isTerm ? 9.5 : 3.5);
       const leftShoulder = cx + shoulderOffset;
       const rightShoulder = cx - shoulderOffset;
@@ -1769,7 +1697,6 @@ class KyushuRailwaySim {
       );
 
       if (elevated) {
-        // 高架スラブ桁（厚いコンクリート高架デッキ）
         setStrip(
           this.viaductDeckRibbon, i,
           leftShoulder + 0.8, cy - 0.55, z,
@@ -1804,7 +1731,6 @@ class KyushuRailwaySim {
         );
       }
 
-      // 3. 鋼鉄レール
       const halfG = 0.533;
       const rw = 0.075;
       const sag = Math.abs(Math.sin((z / 50) * Math.PI)) * 0.35;
@@ -1830,7 +1756,6 @@ class KyushuRailwaySim {
       setStrip(this.upOuterRailL, i, cx + uOutOff + halfG - rw, cantY(uOutOff + halfG) + 0.24, z, cx + uOutOff + halfG + rw, cantY(uOutOff + halfG) + 0.24, 1, 0.5);
       setStrip(this.upOuterRailR, i, cx + uOutOff - halfG - rw, cantY(uOutOff - halfG) + 0.24, z, cx + uOutOff - halfG + rw, cantY(uOutOff - halfG) + 0.24, 1, 0.5);
 
-      // 4. 架線
       setStrip(this.downMainWireT, i, cx + dMainOff - 0.03, cy + 5.1, z, cx + dMainOff + 0.03, cy + 5.1);
       setStrip(this.downMainWireM, i, cx + dMainOff - 0.03, cy + 5.65 + sag, z, cx + dMainOff + 0.03, cy + 5.65 + sag);
       setStrip(this.upMainWireT, i, cx + uMainOff - 0.03, cy + 5.1, z, cx + uMainOff + 0.03, cy + 5.1);
@@ -1857,7 +1782,6 @@ class KyushuRailwaySim {
       m.geometry.attributes.uv.needsUpdate = true;
     });
 
-    // 5. 枕木インスタンス
     const dummy = new THREE.Object3D();
     dummy.rotation.order = 'YXZ';
     let instIdx = 0;
@@ -1911,7 +1835,6 @@ class KyushuRailwaySim {
     this.sleeperInst.count = instIdx;
     this.sleeperInst.instanceMatrix.needsUpdate = true;
 
-    // 6. 高架コンクリート橋脚（高架区間のみ地面まで柱を立てる）
     let pierIdx = 0;
     const pierStartZ = Math.floor(startZ / 22) * 22;
     for (let pz = pierStartZ; pz < endZ && pierIdx < 118; pz += 22) {
@@ -1936,7 +1859,6 @@ class KyushuRailwaySim {
     this.pierInst.count = pierIdx;
     this.pierInst.instanceMatrix.needsUpdate = true;
 
-    // 7. 門型架線柱
     const poleStartZ = Math.floor(startZ / 50) * 50;
     this.catenaryPoles.forEach((pole, idx) => {
       const pz = poleStartZ + idx * 50;
@@ -1951,7 +1873,6 @@ class KyushuRailwaySim {
       pole.scale.x = 1.0 + spread * (isTerm ? 1.85 : 0.72);
     });
 
-    // 8. 沿線風景オブジェクト（ゾーンごとにビル・木々の比率が次々と変化）
     const slotSpan = 920;
     const baseSlot = Math.floor(startZ / slotSpan);
     this.sceneryProps.forEach((prop) => {
@@ -1965,19 +1886,15 @@ class KyushuRailwaySim {
       const bldg = prop.getObjectByName('bldg');
       const tree = prop.getObjectByName('tree');
       if (localZone.index === 0) {
-        // 都市：ビル中心
         bldg.visible = (slotIndex % 4 !== 0);
         tree.visible = (slotIndex % 4 === 0);
       } else if (localZone.index === 1) {
-        // 田園：点在する民家と防風林
         bldg.visible = (slotIndex % 5 === 0);
         tree.visible = (slotIndex % 5 !== 0);
       } else if (localZone.index === 2) {
-        // 山岳・渓谷：深い森林のみ
         bldg.visible = false;
         tree.visible = true;
       } else {
-        // 海岸：片側は海（非表示）、反対側に街並み・防砂林
         if (side > 0) {
           bldg.visible = false;
           tree.visible = false;
@@ -2062,7 +1979,6 @@ class KyushuRailwaySim {
     const ds = (this.speedKmh / 3.6) * dt;
     this.distance += ds;
 
-    // 分岐器（ポイント）渡り線通過時の「ガクン！」横方向ショック
     const newOff = this.getOwnTrackOffsetX(this.distance);
     const lateralVel = (newOff - prevOff) / Math.max(0.001, dt);
     if (Math.abs(lateralVel) > 0.35 && this.speedKmh > 5) {
@@ -2119,9 +2035,6 @@ class KyushuRailwaySim {
     return this.stations[0];
   }
 
-  /**
-   * 「ガタガタ」としたリアルな鉄道の突き上げ・横揺れ振動カメラ
-   */
   updateCamera() {
     const z = this.distance;
     const ownOff = this.getOwnTrackOffsetX(z);
@@ -2141,31 +2054,25 @@ class KyushuRailwaySim {
     const h = eyeHeights[this.cameraMode];
     const spdRatio = Math.min(1.4, this.speedKmh / 95);
 
-    // 1. レール継ぎ目（25mごとの「ガタン・ゴトン」2軸台車通過の鋭い縦突き上げ）
     const jointPhase = (z % 25) / 25;
     let clackY = 0;
     let clackRoll = 0;
     if (this.speedKmh > 1.5) {
-      // 前台車通過ショック（ガタン）
       if (jointPhase < 0.032) {
         const p = jointPhase / 0.032;
         clackY = -Math.sin(p * Math.PI) * 0.034 * spdRatio;
         clackRoll = Math.sin(p * Math.PI) * 0.008 * spdRatio;
-      }
-      // 後台車通過ショック（ゴトン）
-      else if (jointPhase > 0.065 && jointPhase < 0.097) {
+      } else if (jointPhase > 0.065 && jointPhase < 0.097) {
         const p = (jointPhase - 0.065) / 0.032;
         clackY = -Math.sin(p * Math.PI) * 0.028 * spdRatio;
         clackRoll = -Math.sin(p * Math.PI) * 0.007 * spdRatio;
       }
     }
 
-    // 2. 枕木ピッチ・フランジ接触による高周波の細かな「ガタガタ」振動（距離＋時間ベース）
     let rattleY = 0;
     let rattleX = 0;
     let rattleRoll = 0;
     if (this.speedKmh > 1.5) {
-      // 距離ベースの擬似ランダム小刻み凹凸（ガタガタ感）
       const sleeperWave = Math.sin(z * 9.24) * 0.55 + Math.cos(z * 14.7) * 0.45;
       const flangeWave = Math.sin(z * 3.1) * 0.6 + Math.sin(z * 7.8) * 0.4;
       rattleY = sleeperWave * 0.014 * spdRatio;
@@ -2173,7 +2080,6 @@ class KyushuRailwaySim {
       rattleRoll = flangeWave * 0.006 * spdRatio + this.turnoutShock * 0.032;
     }
 
-    // 3. 急カーブ遠心力ロール
     const speedMs = this.speedKmh / 3.6;
     const centrifugalRoll = -curvature * speedMs * speedMs * 0.011;
     const totalRoll = cantRad + clackRoll + rattleRoll + centrifugalRoll;
@@ -2413,4 +2319,15 @@ class KyushuRailwaySim {
   }
 }
 
-const sim = new KyushuRailwaySim();
+let sim;
+window.addEventListener('DOMContentLoaded', () => {
+  if (typeof THREE === 'undefined') {
+    const banner = document.getElementById('status-banner');
+    if (banner) {
+      banner.className = 'status-banner warn';
+      banner.textContent = 'Three.jsの読み込みに失敗しました。通信環境を確認してください。';
+    }
+    return;
+  }
+  sim = new KyushuRailwaySim();
+});
