@@ -1,4 +1,4 @@
-/* style.css */
+  /* style.css */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -20,8 +20,7 @@ body {
 /* 3Dキャンバス背景（画面全体） */
 #canvas-container {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100vw;
   height: 100vh;
   z-index: 1;
@@ -33,139 +32,162 @@ body {
   height: 100% !important;
 }
 
-/* HUDオーバーレイ */
-#hud {
+/* 運転席窓枠・ピラー */
+.cab-frame {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  border: 14px solid #0a0e14;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 14px 16px;
+  z-index: 5;
 }
 
-/* 上部パネル群 */
-.hud-top {
+.cab-pillar-left {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 26%;
+  width: 18px;
+  background: linear-gradient(90deg, #090c12, #1e293b, #090c12);
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.78;
+}
+
+.cab-pillar-right {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 26%;
+  width: 18px;
+  background: linear-gradient(90deg, #090c12, #1e293b, #090c12);
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.78;
+}
+
+.cab-top-visor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  background: linear-gradient(180deg, rgba(9, 13, 20, 0.92), rgba(9, 13, 20, 0));
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* 上部HUD */
+.top-hud {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  right: 18px;
+  z-index: 20;
   display: grid;
   grid-template-columns: 1.5fr 1fr 0.85fr;
   gap: 12px;
-  align-items: start;
+  pointer-events: none;
 }
 
-.panel {
+.hud-card {
   background: rgba(15, 23, 42, 0.84);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 12px;
   padding: 12px 16px;
   pointer-events: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
-/* 左上：路線・次駅情報 */
-.badges-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
 .line-badge {
+  display: inline-block;
   background: #dc2626;
   color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
-  letter-spacing: 0.03em;
+  margin-right: 4px;
+  margin-bottom: 4px;
 }
 
 .line-badge.nippo {
   background: #0284c7;
 }
 
-.terminal-badge {
+.terminal-pill {
+  display: inline-block;
   background: #f59e0b;
   color: #0f172a;
   font-size: 11px;
   font-weight: 800;
   padding: 3px 9px;
   border-radius: 999px;
+  margin-right: 4px;
+  margin-bottom: 4px;
 }
 
-.scenery-badge {
+.scenery-pill {
   display: inline-block;
-  background: rgba(16, 185, 129, 0.16);
+  background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  border: 1px solid rgba(16, 185, 129, 0.38);
   font-size: 11px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 6px;
-  margin-bottom: 6px;
-}
-
-#next-station-name {
-  font-size: 20px;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: 0.02em;
   margin-bottom: 4px;
 }
 
-.route-subtext {
+.station-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 4px 0;
+}
+
+.station-sub {
   font-size: 11px;
   color: #94a3b8;
   line-height: 1.4;
 }
 
-/* 中上：列車種別・視点切替ボタン */
-.mode-buttons {
+/* モード切替ボタン */
+.mode-controls {
   display: flex;
   gap: 8px;
-  height: 100%;
   align-items: center;
   justify-content: center;
 }
 
 .btn-mode {
   flex: 1;
-  background: rgba(30, 41, 59, 0.9);
+  background: rgba(30, 41, 59, 0.92);
   color: #cbd5e1;
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 8px;
   padding: 10px 8px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
-  text-align: center;
   line-height: 1.35;
-}
-
-.btn-mode:hover {
-  background: rgba(51, 65, 85, 0.95);
 }
 
 .btn-mode.active-exp {
   background: linear-gradient(135deg, #ef4444, #b91c1c);
   color: #ffffff;
   border-color: #fca5a5;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
 }
 
 .btn-mode.active-loc {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #ffffff;
   border-color: #93c5fd;
-  box-shadow: 0 0 14px rgba(37, 99, 235, 0.45);
 }
 
-/* 右上：停止目標距離 */
-.dist-panel {
+/* 停止目標距離 */
+.dist-box {
   text-align: right;
   display: flex;
   flex-direction: column;
@@ -179,7 +201,7 @@ body {
   margin-bottom: 2px;
 }
 
-#dist-to-next {
+.dist-val {
   font-size: 28px;
   font-weight: 800;
   color: #38bdf8;
@@ -207,19 +229,34 @@ body {
   border: 1px solid rgba(56, 189, 248, 0.4);
 }
 
-/* 下部運転台パネル群 */
-.hud-bottom {
+/* 下部運転台コンソール */
+.cab-dashboard {
+  position: fixed;
+  bottom: 16px;
+  left: 18px;
+  right: 18px;
+  z-index: 20;
   display: grid;
   grid-template-columns: 1.05fr 1.6fr 1.05fr;
   gap: 12px;
-  align-items: stretch;
+  background: rgba(11, 16, 26, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.55);
 }
 
-/* 左下：マスコンコントローラー */
+/* 左：マスコン */
 .mascon-panel {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  padding: 10px 12px;
 }
 
 .notch-scale {
@@ -237,30 +274,14 @@ body {
 .notch-item {
   padding: 1px 4px;
   border-radius: 3px;
-  transition: all 0.1s ease;
 }
 
-.notch-item.active-eb {
-  background: #dc2626;
-  color: #ffffff;
-}
+.notch-item.active-eb { background: #dc2626; color: #fff; }
+.notch-item.active-b  { background: #f59e0b; color: #0f172a; }
+.notch-item.active-n  { background: #22c55e; color: #0f172a; }
+.notch-item.active-p  { background: #38bdf8; color: #0f172a; }
 
-.notch-item.active-b {
-  background: #f59e0b;
-  color: #0f172a;
-}
-
-.notch-item.active-n {
-  background: #22c55e;
-  color: #0f172a;
-}
-
-.notch-item.active-p {
-  background: #38bdf8;
-  color: #0f172a;
-}
-
-#mascon-track {
+.mascon-track {
   position: relative;
   width: 34px;
   height: 132px;
@@ -271,8 +292,7 @@ body {
   touch-action: none;
 }
 
-#mascon-track::before {
-  content: "";
+.mascon-slot {
   position: absolute;
   left: 50%;
   top: 8px;
@@ -283,7 +303,7 @@ body {
   border-radius: 2px;
 }
 
-#mascon-handle {
+.mascon-handle {
   position: absolute;
   left: -4px;
   right: -4px;
@@ -293,44 +313,42 @@ body {
   background: linear-gradient(180deg, #e2e8f0, #94a3b8);
   border: 1px solid #ffffff;
   border-radius: 5px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
   pointer-events: none;
 }
 
-.mascon-info {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-#notch-display {
+.mascon-readout {
   font-size: 26px;
   font-weight: 800;
-  color: #f8fafc;
+  color: #ffffff;
   margin-bottom: 4px;
 }
 
-.mascon-help {
+.mascon-hint {
   font-size: 11px;
   color: #94a3b8;
   line-height: 1.45;
 }
 
-/* 中下：速度計・計器パネル */
+/* 中：速度計・計器 */
 .meters-panel {
   display: grid;
-  grid-template-columns: 0.9fr 1.1fr;
+  grid-template-columns: 0.85fr 1.15fr;
   gap: 12px;
   align-items: center;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  padding: 10px 14px;
 }
 
-.speed-box {
+.speed-digital {
   text-align: center;
   border-right: 1px solid rgba(148, 163, 184, 0.2);
-  padding-right: 12px;
+  padding-right: 10px;
 }
 
-#speed-val {
+.speed-num {
   font-size: 46px;
   font-weight: 800;
   line-height: 1;
@@ -359,28 +377,22 @@ body {
   background: rgba(239, 68, 68, 0.25);
   color: #fca5a5;
   border-color: #ef4444;
-  animation: pulseWarn 0.8s infinite alternate;
 }
 
-@keyframes pulseWarn {
-  from { opacity: 0.75; }
-  to { opacity: 1; }
-}
-
-.gauges-grid {
+.sub-gauges {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-.gauge-card {
-  background: rgba(9, 13, 22, 0.65);
+.gauge-cell {
+  background: rgba(9, 13, 22, 0.7);
   border: 1px solid rgba(148, 163, 184, 0.15);
   border-radius: 8px;
   padding: 8px 10px;
 }
 
-.gauge-label {
+.gauge-lbl {
   font-size: 10px;
   color: #94a3b8;
   margin-bottom: 3px;
@@ -397,18 +409,22 @@ body {
   color: #38bdf8;
 }
 
-/* 右下：状態バナー＆操作ボタン */
-.control-panel {
+/* 右：状態バナー＆操作ボタン */
+.ops-panel {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  padding: 10px 12px;
 }
 
 .status-banner {
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  color: #6ee7b7;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
   font-size: 12px;
   font-weight: 700;
   padding: 9px 12px;
@@ -417,7 +433,7 @@ body {
 }
 
 .status-banner.good {
-  background: rgba(34, 197, 94, 0.24);
+  background: rgba(34, 197, 94, 0.22);
   border-color: #4ade80;
   color: #bbf7d0;
 }
@@ -428,60 +444,40 @@ body {
   color: #fecaca;
 }
 
-.action-buttons {
+.ops-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 8px;
 }
 
-.btn-action {
-  background: rgba(30, 41, 59, 0.92);
+.btn-op {
+  background: rgba(30, 41, 59, 0.95);
   color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 8px;
   padding: 10px 6px;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
   line-height: 1.3;
 }
 
-.btn-action:hover:not(:disabled) {
-  background: rgba(51, 65, 85, 0.98);
-}
-
-.btn-action:disabled {
+.btn-op:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
-.btn-action.door-open {
+.btn-op.door-open {
   background: #d97706;
   color: #ffffff;
   border-color: #fcd34d;
 }
 
-/* スマホ・タブレット横画面向けのレスポンシブ調整 */
 @media (max-width: 900px) {
-  #hud {
-    padding: 8px 10px;
-  }
-  .hud-top,
-  .hud-bottom {
-    gap: 8px;
-  }
-  .panel {
-    padding: 8px 10px;
-  }
-  #next-station-name {
-    font-size: 16px;
-  }
-  #speed-val {
-    font-size: 34px;
-  }
-  .notch-scale,
-  #mascon-track {
-    height: 108px;
-  }
+  .top-hud { top: 10px; left: 10px; right: 10px; gap: 8px; }
+  .cab-dashboard { bottom: 10px; left: 10px; right: 10px; gap: 8px; padding: 8px 10px; }
+  .hud-card { padding: 8px 10px; }
+  .station-title { font-size: 16px; }
+  .speed-num { font-size: 34px; }
+  .notch-scale, .mascon-track { height: 108px; }
 }
