@@ -251,6 +251,208 @@ const SCENERY_ZONES = [
   { name: "海岸・オーシャン", sky: 0x70c5f8, fog: 0x9ad8fc, ground: 0x3b7a9e }
 ];
 
+// 東芝GTO-VVVFインバータ＆牽引モーター・走行音シンセサイザー
+class ToshibaGTOSoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.initialized = false;
+    this.masterGain = null;
+    this.vvvfOsc1 = null;
+    this.vvvfOsc2 = null;
+    this.vvvfSubOsc = null;
+    this.vvvfGain = null;
+    this.vvvfFilter = null;
+    this.motorOsc1 = null;
+    this.motorOsc2 = null;
+    this.motorGain = null;
+    this.rollGain = null;
+    this.rollFilter = null;
+  }
+
+  init() {
+    if (this.initialized) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    this.ctx = new AudioCtx();
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = 0.24;
+    this.masterGain.connect(this.ctx.destination);
+
+    // 1. 東芝GTO-VVVFキャリア音（主キャリア＋倍音＋低域うなり）
+    this.vvvfFilter = this.ctx.createBiquadFilter();
+    this.vvvfFilter.type = 'bandpass';
+    this.vvvfFilter.frequency.value = 620;
+    this.vvvfFilter.Q.value = 2.4;
+
+    this.vvvfGain = this.ctx.createGain();
+    this.vvvfGain.gain.value = 0.0;
+
+    this.vvvfOsc1 = this.ctx.createOscillator();
+    this.vvvfOsc1.type = 'sawtooth';
+    this.vvvfOsc1.frequency.value = 380;
+
+    this.vvvfOsc2 = this.ctx.createOscillator();
+    this.vvvfOsc2.type = 'triangle';
+    this.vvvfOsc2.frequency.value = 760;
+
+    this.vvvfSubOsc = this.ctx.createOscillator();
+    this.vvvfSubOsc.type = 'sine';
+    this.vvvfSubOsc.frequency.value = 190;
+
+    const osc2Gain = this.ctx.createGain();
+    osc2Gain.gain.value = 0.42;
+    const subGain = this.ctx.createGain();
+    subGain.gain.value = 0.55;
+
+    this.vvvfOsc1.connect(this.vvvfFilter);
+    this.vvvfOsc2.connect(osc2Gain);
+    osc2Gain.connect(this.vvvfFilter);
+    this.vvvfSubOsc.connect(subGain);
+    subGain.connect(this.vvvfFilter);
+
+    this.vvvfFilter.connect(this.vvvfGain);
+    this.vvvfGain.connect(this.masterGain);
+
+    this.vvvfOsc1.start();
+    this.vvvfOsc2.start();
+    this.vvvfSubOsc.start();
+
+    // 2. 誘導電動機（モーター）回転音＆歯車噛み合い音
+    this.motorGain = this.ctx.createGain();
+    this.motorGain.gain.value = 0.0;
+
+    const motorFilter = this.ctx.createBiquadFilter();
+    motorFilter.type = 'lowpass';
+    motorFilter.frequency.value = 1150;
+
+    this.motorOsc1 = this.ctx.createOscillator();
+    this.motorOsc1.type = 'triangle';
+    this.motorOsc1.frequency.value = 80;
+
+    this.motorOsc2 = this.ctx.createOscillator();
+    this.motorOsc2.type = 'sawtooth';
+    this.motorOsc2.frequency.value = 160;
+
+    const m2Gain = this.ctx.createGain();
+    m2Gain.gain.value = 0.25;
+
+    this.motorOsc1.connect(motorFilter);
+    this.motorOsc2.connect(m2Gain);
+    m2Gain.connect(motorFilter);
+    motorFilter.connect(this.motorGain);
+    this.motorGain.connect(this.masterGain);
+
+    this.motorOsc1.start();
+    this.motorOsc2.start();
+
+    // 3. レール走行ノイズ（ピンクノイズ風フィルタリング）
+    const bufferSize = this.ctx.sampleRate * 2;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.12;
+    }
+
+    const noiseSource = this.ctx.createBufferSource();
+    noiseSource.buffer = noiseBuffer;
+    noiseSource.loop = true;
+
+    this.rollFilter = this.ctx.createBiquadFilter();
+    this.rollFilter.type = 'lowpass';
+    this.rollFilter.frequency.value = 180;
+
+    this.rollGain = this.ctx.createGain();
+    this.rollGain.gain.value = 0.0;
+
+    noiseSource.connect(this.rollFilter);
+    this.rollFilter.connect(this.rollGain);
+    this.rollGain.connect(this.masterGain);
+    noiseSource.start();
+
+    this.initialized = true;
+  }
+
+  update(speedKmh, notch, doorsOpen) {
+    if (!this.initialized || !this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+
+    const now = this.ctx.currentTime;
+    const isPowering = !doorsOpen && notch > 0;
+    const isRegenBraking = !doorsOpen && notch < 0 && speedKmh > 6.5;
+    const activeEffort = isPowering
+      ? (0.45 + (notch / 5) * 0.55)
+      : isRegenBraking
+        ? (0.35 + (Math.min(7, Math.abs(notch)) / 7) * 0.5)
+        : 0;
+
+    // 東芝GTO特有の変調パターン（非同期低音 → 階段状パルス変調 → 同期1パルス）
+    let carrierFreq = 365;
+    let vvvfVol = 0;
+
+    if (activeEffort > 0 && speedKmh < 78) {
+      if (speedKmh < 14) {
+        // 発車直後の東芝GTO独特の低い非同期音（約365Hz〜415Hz）
+        carrierFreq = 365 + (speedKmh / 14) * 50;
+        vvvfVol = 0.34 * activeEffort;
+      } else if (speedKmh < 24) {
+        // 第1段変調（グォーンと上がる階段ステップ）
+        carrierFreq = 485 + ((speedKmh - 14) / 10) * 65;
+        vvvfVol = 0.32 * activeEffort;
+      } else if (speedKmh < 34) {
+        // 第2段変調
+        carrierFreq = 615 + ((speedKmh - 24) / 10) * 75;
+        vvvfVol = 0.30 * activeEffort;
+      } else if (speedKmh < 44) {
+        // 第3段変調（非同期最高段）
+        carrierFreq = 760 + ((speedKmh - 34) / 10) * 90;
+        vvvfVol = 0.27 * activeEffort;
+      } else if (speedKmh < 58) {
+        // 同期3パルスモード（音程が一度下がり速度に比例して上昇）
+        carrierFreq = 440 + ((speedKmh - 44) / 14) * 190;
+        vvvfVol = 0.22 * activeEffort;
+      } else {
+        // 同期1パルス移行〜減衰
+        carrierFreq = 310 + ((speedKmh - 58) / 20) * 130;
+        vvvfVol = Math.max(0, (1 - (speedKmh - 58) / 20)) * 0.18 * activeEffort;
+      }
+    }
+
+    this.vvvfOsc1.frequency.setTargetAtTime(carrierFreq, now, 0.045);
+    this.vvvfOsc2.frequency.setTargetAtTime(carrierFreq * 2.0, now, 0.045);
+    this.vvvfSubOsc.frequency.setTargetAtTime(carrierFreq * 0.5, now, 0.045);
+    this.vvvfFilter.frequency.setTargetAtTime(carrierFreq * 1.45, now, 0.05);
+    this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.06);
+
+    // モーター回転音（速度に比例して上昇、惰行時もわずかに鳴る）
+    const motorBaseFreq = 58 + speedKmh * 6.4;
+    const motorVol = speedKmh > 0.5
+      ? Math.min(0.32, (speedKmh / 110) * 0.16 + activeEffort * 0.15)
+      : 0;
+    this.motorOsc1.frequency.setTargetAtTime(motorBaseFreq, now, 0.05);
+    this.motorOsc2.frequency.setTargetAtTime(motorBaseFreq * 2.02, now, 0.05);
+    this.motorGain.gain.setTargetAtTime(motorVol, now, 0.07);
+
+    // レール走行音（速度に応じて音量と高域成分が増える）
+    const rollVol = speedKmh > 0.5 ? Math.min(0.45, (speedKmh / 130) * 0.42) : 0;
+    const rollCutoff = 140 + speedKmh * 5.2;
+    this.rollGain.gain.setTargetAtTime(rollVol, now, 0.08);
+    this.rollFilter.frequency.setTargetAtTime(rollCutoff, now, 0.08);
+  }
+}
+
 class KyushuRailwaySim {
   constructor() {
     this.trainType = 'express';
@@ -276,6 +478,7 @@ class KyushuRailwaySim {
 
     this.turnoutShock = 0;
     this.audioCtx = null;
+    this.soundEngine = new ToshibaGTOSoundEngine();
 
     this.initThree();
     this.initTextures();
@@ -394,6 +597,7 @@ class KyushuRailwaySim {
     }
     this.sleeperTex = new THREE.CanvasTexture(sCanvas);
 
+    // 813系側面テクスチャ（ステンレスビード・赤帯・3扉・戸袋窓・車番）
     const wCanvas = document.createElement('canvas');
     wCanvas.width = 1024; wCanvas.height = 256;
     const wCtx = wCanvas.getContext('2d');
@@ -407,10 +611,10 @@ class KyushuRailwaySim {
     wCtx.fillRect(0, 144, 1024, 3);
     wCtx.fillRect(0, 174, 1024, 3);
     wCtx.fillStyle = '#1e293b';
-    wCtx.fillRect(306, 186, 48, 22);
+    wCtx.fillRect(306, 186, 62, 22);
     wCtx.fillStyle = '#ffffff';
-    wCtx.font = 'bold 12px sans-serif';
-    wCtx.fillText('CT813', 311, 201);
+    wCtx.font = 'bold 11px sans-serif';
+    wCtx.fillText('クハ813', 312, 201);
 
     [130, 470, 810].forEach((dx) => {
       wCtx.fillStyle = '#b71c1c';
@@ -435,6 +639,7 @@ class KyushuRailwaySim {
     });
     this.side813Tex = new THREE.CanvasTexture(wCanvas);
 
+    // 883系ソニック側面テクスチャ
     const s883Canvas = document.createElement('canvas');
     s883Canvas.width = 1024; s883Canvas.height = 256;
     const c883 = s883Canvas.getContext('2d');
@@ -447,10 +652,10 @@ class KyushuRailwaySim {
     c883.fillStyle = '#ffd600';
     c883.fillRect(0, 152, 1024, 16);
     c883.fillStyle = '#e53935';
-    c883.fillRect(450, 144, 124, 30);
+    c883.fillRect(442, 142, 140, 32);
     c883.fillStyle = '#ffffff';
     c883.font = 'bold 18px sans-serif';
-    c883.fillText('SONIC 883', 464, 165);
+    c883.fillText('SONIC 883', 462, 164);
     [76, 868].forEach((dx) => {
       c883.fillStyle = '#072456';
       c883.fillRect(dx, 34, 68, 216);
@@ -467,6 +672,7 @@ class KyushuRailwaySim {
     }
     this.side883Tex = new THREE.CanvasTexture(s883Canvas);
 
+    // 787系つばめ側面テクスチャ
     const s787Canvas = document.createElement('canvas');
     s787Canvas.width = 1024; s787Canvas.height = 256;
     const c787 = s787Canvas.getContext('2d');
@@ -477,12 +683,12 @@ class KyushuRailwaySim {
     c787.fillStyle = '#9aa5b1';
     c787.fillRect(0, 154, 1024, 18);
     c787.fillStyle = '#cfd8dc';
-    c787.fillRect(462, 142, 100, 38);
+    c787.fillRect(456, 140, 112, 40);
     c787.fillStyle = '#c62828';
-    c787.fillRect(472, 154, 80, 16);
+    c787.fillRect(466, 152, 92, 18);
     c787.fillStyle = '#ffffff';
     c787.font = 'bold 13px sans-serif';
-    c787.fillText('TSUBAME', 480, 167);
+    c787.fillText('TSUBAME 787', 470, 166);
     [72, 872].forEach((dx) => {
       c787.fillStyle = '#262b31';
       c787.fillRect(dx, 32, 68, 218);
@@ -1373,6 +1579,7 @@ class KyushuRailwaySim {
     this.stationMeshes.set(st.seq, group);
   }
 
+  // 精密ディテール車両生成（883系ソニック / 787系つばめ / 813系近郊形）
   createDetailedTrain(series, numCars, isDownDirection = false) {
     const root = new THREE.Group();
     const cars = [];
@@ -1382,22 +1589,25 @@ class KyushuRailwaySim {
     const is813 = (series === '813');
 
     const bodyMat = is883
-      ? new THREE.MeshStandardMaterial({ map: this.side883Tex, metalness: 0.82, roughness: 0.2 })
+      ? new THREE.MeshStandardMaterial({ map: this.side883Tex, metalness: 0.84, roughness: 0.18 })
       : is787
-        ? new THREE.MeshStandardMaterial({ map: this.side787Tex, metalness: 0.68, roughness: 0.26 })
-        : new THREE.MeshStandardMaterial({ map: this.side813Tex, metalness: 0.74, roughness: 0.26 });
+        ? new THREE.MeshStandardMaterial({ map: this.side787Tex, metalness: 0.72, roughness: 0.24 })
+        : new THREE.MeshStandardMaterial({ map: this.side813Tex, metalness: 0.76, roughness: 0.25 });
 
+    const metallicBlueMat = new THREE.MeshStandardMaterial({ color: 0x0b3d91, metalness: 0.86, roughness: 0.18 });
+    const charcoal787Mat = new THREE.MeshStandardMaterial({ color: 0x353b42, metalness: 0.74, roughness: 0.24 });
     const roofMat = new THREE.MeshLambertMaterial({ color: is883 ? 0x163b73 : is787 ? 0x2a2f36 : 0x7b8691 });
-    const underframeMat = new THREE.MeshLambertMaterial({ color: 0x161a20 });
-    const darkMaskMat = new THREE.MeshLambertMaterial({ color: 0x0b0f14 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x09111c, metalness: 0.94, roughness: 0.06 });
+    const underframeMat = new THREE.MeshLambertMaterial({ color: 0x15191f });
+    const darkMaskMat = new THREE.MeshLambertMaterial({ color: 0x090d12 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x07101c, metalness: 0.96, roughness: 0.05 });
     const redMat = new THREE.MeshLambertMaterial({ color: 0xc62828 });
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
-    const silverMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.78, roughness: 0.22 });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xc4cdd6, metalness: 0.82, roughness: 0.2 });
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfffde7 });
+    const fogLightMat = new THREE.MeshBasicMaterial({ color: 0xffab00 });
     const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
     const ledDestMat = new THREE.MeshBasicMaterial({ color: 0xff9100 });
-    const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x14171c });
+    const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x12151a });
     const wiperMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
 
     const carPitch = is813 ? 20.3 : 20.8;
@@ -1406,73 +1616,114 @@ class KyushuRailwaySim {
     for (let i = 0; i < numCars; i++) {
       const carGroup = new THREE.Group();
 
+      // 車体本体＋雨樋・裾絞り表現
       const body = new THREE.Mesh(new THREE.BoxGeometry(2.86, 3.16, carBodyLen), bodyMat);
       body.position.set(0, 2.02, 0);
       carGroup.add(body);
 
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.16, carBodyLen), roofMat);
-      roof.position.set(0, 3.64, 0);
-      const ac1 = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.28, 3.9), silverMat);
-      ac1.position.set(0, 3.82, -4.4);
-      const ac2 = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.28, 3.9), silverMat);
-      ac2.position.set(0, 3.82, 4.4);
-      const hvCable = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, carBodyLen * 0.92), silverMat);
-      hvCable.position.set(0.95, 3.74, 0);
-      carGroup.add(roof, ac1, ac2, hvCable);
-
-      [-5.2, -2.4, 0.4, 3.2, 5.6].forEach((uz, uIdx) => {
-        const eq = new THREE.Mesh(
-          new THREE.BoxGeometry(2.36, 0.54, uIdx % 2 === 0 ? 2.1 : 1.45),
-          underframeMat
-        );
-        eq.position.set(0, 0.56, uz);
-        carGroup.add(eq);
+      [-1.44, 1.44].forEach((rx) => {
+        const rainGutter = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, carBodyLen), silverMat);
+        rainGutter.position.set(rx, 3.55, 0);
+        const sideSill = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, carBodyLen), silverMat);
+        sideSill.position.set(rx, 0.52, 0);
+        carGroup.add(rainGutter, sideSill);
       });
 
+      // 屋根上機器（クーラーキセ2基・高圧引き通し線・ランボード）
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.16, carBodyLen), roofMat);
+      roof.position.set(0, 3.64, 0);
+      carGroup.add(roof);
+
+      [-4.6, 4.6].forEach((az) => {
+        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.3, 4.1), silverMat);
+        acUnit.position.set(0, 3.83, az);
+        const acGrille = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.04, 3.5), underframeMat);
+        acGrille.position.set(0, 3.99, az);
+        carGroup.add(acUnit, acGrille);
+      });
+
+      const hvCable = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, carBodyLen * 0.94), silverMat);
+      hvCable.position.set(0.96, 3.74, 0);
+      const runBoard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, carBodyLen * 0.9), silverMat);
+      runBoard.position.set(-0.95, 3.73, 0);
+      carGroup.add(hvCable, runBoard);
+
+      // 床下機器（VVVFインバータ箱・主変圧器・空気溜・蓄電池箱）
+      [-5.4, -2.6, 0.2, 3.0, 5.5].forEach((uz, uIdx) => {
+        const eqW = uIdx % 2 === 0 ? 2.42 : 2.24;
+        const eqL = uIdx % 2 === 0 ? 2.2 : 1.5;
+        const eq = new THREE.Mesh(new THREE.BoxGeometry(eqW, 0.56, eqL), underframeMat);
+        eq.position.set(0, 0.55, uz);
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(eqW + 0.03, 0.28, eqL * 0.72), silverMat);
+        louver.position.set(0, 0.56, uz);
+        carGroup.add(eq, louver);
+      });
+
+      // ボルスタレス台車・車輪・軸箱・ヨーダンパ
       [-6.9, 6.9].forEach((bz) => {
-        const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.46, 2.48), underframeMat);
+        const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.46, 2.54), underframeMat);
         bogieFrame.position.set(0, 0.38, bz);
         carGroup.add(bogieFrame);
 
+        [-1.18, 1.18].forEach((yx) => {
+          const damper = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.45, 6), silverMat);
+          damper.rotation.x = Math.PI / 2;
+          damper.position.set(yx, 0.42, bz);
+          carGroup.add(damper);
+        });
+
         [-0.86, 0.86].forEach((wz) => {
-          const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 1.48, 12), underframeMat);
+          const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.48, 14), underframeMat);
           axle.rotation.z = Math.PI / 2;
-          axle.position.set(0, 0.41, bz + wz);
-          carGroup.add(axle);
+          axle.position.set(0, 0.42, bz + wz);
+          const wheelL = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.12, 16), silverMat);
+          wheelL.rotation.z = Math.PI / 2;
+          wheelL.position.set(-0.533, 0.43, bz + wz);
+          const wheelR = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.12, 16), silverMat);
+          wheelR.rotation.z = Math.PI / 2;
+          wheelR.position.set(0.533, 0.43, bz + wz);
+          carGroup.add(axle, wheelL, wheelR);
         });
       });
 
+      // 車両間の貫通幌（ほろ）
       if (i > 0) {
-        const rearBellows = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.45, 0.48), gangwayMat);
+        const rearBellows = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.5, 0.52), gangwayMat);
         rearBellows.position.set(0, 1.88, carBodyLen * 0.5 + 0.18);
         carGroup.add(rearBellows);
       }
       if (i < numCars - 1) {
-        const frontBellows = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.45, 0.48), gangwayMat);
+        const frontBellows = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.5, 0.52), gangwayMat);
         frontBellows.position.set(0, 1.88, -carBodyLen * 0.5 - 0.18);
         carGroup.add(frontBellows);
       }
 
+      // シングルアームパンタグラフ（碍子・枠組・舟体・ホーン）
       if (i === 1 || i === 3) {
         const pZ = 6.2;
-        [-0.45, 0.45].forEach((ix) => {
-          const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.24, 8), silverMat);
-          ins.position.set(ix, 3.82, pZ);
-          carGroup.add(ins);
+        [-0.46, 0.46].forEach((ix) => {
+          [-0.45, 0.45].forEach((iz) => {
+            const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.24, 8), silverMat);
+            ins.position.set(ix, 3.82, pZ + iz);
+            carGroup.add(ins);
+          });
         });
-        const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 1.25), underframeMat);
+        const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 1.28), underframeMat);
         baseFrame.position.set(0, 3.96, pZ);
-        const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.08), silverMat);
-        lowerArm.position.set(0, 4.26, pZ - 0.22);
+        const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), silverMat);
+        lowerArm.position.set(0, 4.28, pZ - 0.22);
         lowerArm.rotation.x = 0.55;
-        const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.07), silverMat);
-        upperArm.position.set(0, 4.65, pZ - 0.05);
+        const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.8, 0.07), silverMat);
+        upperArm.position.set(0, 4.66, pZ - 0.05);
         upperArm.rotation.x = -0.52;
-        const collectorHead = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.05, 0.16), silverMat);
-        collectorHead.position.set(0, 4.92, pZ + 0.25);
-        carGroup.add(baseFrame, lowerArm, upperArm, collectorHead);
+        const collectorHead = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.05, 0.18), silverMat);
+        collectorHead.position.set(0, 4.94, pZ + 0.25);
+        const contactStrip = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.03, 0.08), fogLightMat);
+        contactStrip.position.set(0, 4.97, pZ + 0.25);
+        carGroup.add(baseFrame, lowerArm, upperArm, collectorHead, contactStrip);
       }
 
+      // 先頭車・最後尾車の精密な前面造形
       const isLeadCar = (i === 0);
       const isTailCar = (i === numCars - 1);
 
@@ -1482,110 +1733,167 @@ class KyushuRailwaySim {
         const showTailLight = isTailCar || isDownDirection;
         const lampMat = showTailLight ? tailLightMat : headLightMat;
 
+        // 乗務員室ドア＋手すり・窓
         [-1.44, 1.44].forEach((dx) => {
-          const crewDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.95, 0.62), darkMaskMat);
-          crewDoor.position.set(dx, 1.85, endZ - endSign * 0.55);
-          carGroup.add(crewDoor);
+          const crewDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.64), darkMaskMat);
+          crewDoor.position.set(dx, 1.86, endZ - endSign * 0.56);
+          const crewWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.42), glassMat);
+          crewWin.position.set(dx, 2.42, endZ - endSign * 0.56);
+          const handRail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 6), silverMat);
+          handRail.position.set(dx + (dx > 0 ? 0.03 : -0.03), 1.65, endZ - endSign * 0.22);
+          carGroup.add(crewDoor, crewWin, handRail);
         });
 
         if (is883) {
-          const noseBody = new THREE.Mesh(new THREE.BoxGeometry(2.82, 2.78, 2.15), bodyMat);
-          noseBody.position.set(0, 1.76, endZ + endSign * 0.85);
-          noseBody.rotation.x = -endSign * 0.22;
+          // 883系ソニック：段差付き流線形スラントノーズ＆SONICエンブレム
+          const noseLower = new THREE.Mesh(new THREE.BoxGeometry(2.84, 1.56, 2.45), metallicBlueMat);
+          noseLower.position.set(0, 1.24, endZ + endSign * 1.05);
+          noseLower.rotation.x = -endSign * 0.14;
 
-          const blackFront = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.52, 2.2), darkMaskMat);
-          blackFront.position.set(0, 2.38, endZ + endSign * 0.84);
-          blackFront.rotation.x = -endSign * 0.22;
+          const noseUpper = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.48, 2.05), metallicBlueMat);
+          noseUpper.position.set(0, 2.46, endZ + endSign * 0.72);
+          noseUpper.rotation.x = -endSign * 0.26;
 
-          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.94, 2.24), glassMat);
-          cabGlass.position.set(0, 2.48, endZ + endSign * 0.82);
-          cabGlass.rotation.x = -endSign * 0.22;
+          const blackFront = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.32, 2.1), darkMaskMat);
+          blackFront.position.set(0, 2.44, endZ + endSign * 0.76);
+          blackFront.rotation.x = -endSign * 0.26;
 
-          [-0.55, 0.55].forEach((wx) => {
-            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.55, 0.04), wiperMat);
-            wiper.position.set(wx, 2.28, endZ + endSign * 1.94);
+          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.92, 2.14), glassMat);
+          cabGlass.position.set(0, 2.52, endZ + endSign * 0.75);
+          cabGlass.rotation.x = -endSign * 0.26;
+
+          const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.96, 2.16), darkMaskMat);
+          centerPillar.position.set(0, 2.52, endZ + endSign * 0.75);
+          centerPillar.rotation.x = -endSign * 0.26;
+
+          [-0.56, 0.56].forEach((wx) => {
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.56, 0.04), wiperMat);
+            wiper.position.set(wx, 2.34, endZ + endSign * 1.84);
             wiper.rotation.z = 0.28;
             carGroup.add(wiper);
           });
 
-          const yellowBumper = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.44, 2.3), yellowMat);
-          yellowBumper.position.set(0, 1.06, endZ + endSign * 0.96);
+          const yellowBumper = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.36, 2.52), yellowMat);
+          yellowBumper.position.set(0, 1.02, endZ + endSign * 1.08);
 
-          const sonicEmblem = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.22), yellowMat);
-          sonicEmblem.position.set(0, 1.5, endZ + endSign * 1.9);
+          const sonicPlate = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.42, 0.24), yellowMat);
+          sonicPlate.position.set(0, 1.56, endZ + endSign * 2.12);
+          const sonicCore = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.26), redMat);
+          sonicCore.position.set(0, 1.56, endZ + endSign * 2.13);
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.76, 0.46, 2.15), underframeMat);
-          skirt.position.set(0, 0.46, endZ + endSign * 0.95);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.48, 2.36), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 1.04);
 
-          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.55), underframeMat);
-          coupler.position.set(0, 0.82, endZ + endSign * 2.08);
+          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.6), underframeMat);
+          coupler.position.set(0, 0.82, endZ + endSign * 2.32);
 
-          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.22), lampMat);
-          hlL.position.set(-0.92, 1.26, endZ + endSign * 1.92);
-          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 0.22), lampMat);
-          hlR.position.set(0.92, 1.26, endZ + endSign * 1.92);
+          // ヘッドライト＆フォグランプ（4灯配置）
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.24), lampMat);
+          hlL.position.set(-0.94, 1.32, endZ + endSign * 2.14);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.24), lampMat);
+          hlR.position.set(0.94, 1.32, endZ + endSign * 2.14);
+          const fogL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.24), showTailLight ? tailLightMat : fogLightMat);
+          fogL.position.set(-0.94, 1.14, endZ + endSign * 2.16);
+          const fogR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.24), showTailLight ? tailLightMat : fogLightMat);
+          fogR.position.set(0.94, 1.14, endZ + endSign * 2.16);
 
-          carGroup.add(noseBody, blackFront, cabGlass, yellowBumper, sonicEmblem, skirt, coupler, hlL, hlR);
+          carGroup.add(
+            noseLower, noseUpper, blackFront, cabGlass, centerPillar,
+            yellowBumper, sonicPlate, sonicCore, skirt, coupler,
+            hlL, hlR, fogL, fogR
+          );
         } else if (is787) {
-          const slantNose = new THREE.Mesh(new THREE.BoxGeometry(2.84, 2.86, 2.45), bodyMat);
-          slantNose.position.set(0, 1.78, endZ + endSign * 0.95);
+          // 787系つばめ：重厚スラントノーズ・大型屋根上ライトポッド・シルバーバンパー
+          const slantNose = new THREE.Mesh(new THREE.BoxGeometry(2.84, 2.86, 2.5), charcoal787Mat);
+          slantNose.position.set(0, 1.78, endZ + endSign * 0.98);
           slantNose.rotation.x = -endSign * 0.25;
 
-          const cabMask = new THREE.Mesh(new THREE.BoxGeometry(2.62, 1.24, 2.5), darkMaskMat);
-          cabMask.position.set(0, 2.48, endZ + endSign * 0.92);
+          const cabMask = new THREE.Mesh(new THREE.BoxGeometry(2.64, 1.28, 2.54), darkMaskMat);
+          cabMask.position.set(0, 2.48, endZ + endSign * 0.95);
           cabMask.rotation.x = -endSign * 0.25;
 
-          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.88, 2.54), glassMat);
-          cabGlass.position.set(0, 2.52, endZ + endSign * 0.9);
+          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 2.58), glassMat);
+          cabGlass.position.set(0, 2.52, endZ + endSign * 0.93);
           cabGlass.rotation.x = -endSign * 0.25;
 
-          const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.38, 1.55), roofMat);
-          roofPod.position.set(0, 3.78, endZ - endSign * 0.2);
-          const podLight = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.18, 0.22), lampMat);
-          podLight.position.set(0, 3.78, endZ + endSign * 0.58);
+          [-0.55, 0.55].forEach((wx) => {
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.55, 0.04), wiperMat);
+            wiper.position.set(wx, 2.34, endZ + endSign * 2.15);
+            wiper.rotation.z = 0.26;
+            carGroup.add(wiper);
+          });
 
-          const frontSilverBand = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.26, 2.52), silverMat);
-          frontSilverBand.position.set(0, 1.06, endZ + endSign * 1.06);
+          const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.42, 1.75), roofMat);
+          roofPod.position.set(0, 3.8, endZ - endSign * 0.18);
+          const podLight = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.2, 0.24), lampMat);
+          podLight.position.set(0, 3.8, endZ + endSign * 0.68);
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.48, 2.38), underframeMat);
-          skirt.position.set(0, 0.46, endZ + endSign * 1.02);
+          const frontSilverBand = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.3, 2.58), silverMat);
+          frontSilverBand.position.set(0, 1.06, endZ + endSign * 1.1);
 
-          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.55), underframeMat);
-          coupler.position.set(0, 0.82, endZ + endSign * 2.24);
+          const tsubameEmblem = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.28, 0.24), redMat);
+          tsubameEmblem.position.set(0, 1.54, endZ + endSign * 2.18);
 
-          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), lampMat);
-          hlL.position.set(-0.92, 1.28, endZ + endSign * 2.12);
-          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.22), lampMat);
-          hlR.position.set(0.92, 1.28, endZ + endSign * 2.12);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 2.44), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 1.06);
 
-          carGroup.add(slantNose, cabMask, cabGlass, roofPod, podLight, frontSilverBand, skirt, coupler, hlL, hlR);
+          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.6), underframeMat);
+          coupler.position.set(0, 0.82, endZ + endSign * 2.3);
+
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.24), lampMat);
+          hlL.position.set(-0.92, 1.3, endZ + endSign * 2.18);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.24), lampMat);
+          hlR.position.set(0.92, 1.3, endZ + endSign * 2.18);
+
+          carGroup.add(
+            slantNose, cabMask, cabGlass, roofPod, podLight,
+            frontSilverBand, tsubameEmblem, skirt, coupler, hlL, hlR
+          );
         } else {
-          const redFace = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.18, 0.36), redMat);
-          redFace.position.set(0, 2.02, endZ + endSign * 0.12);
+          // 813系：ビビッドレッド前面・貫通扉・LED行先表示・大型ライトケース
+          const redFace = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.18, 0.38), redMat);
+          redFace.position.set(0, 2.02, endZ + endSign * 0.14);
 
-          const gangway = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.52, 0.4), redMat);
-          gangway.position.set(0, 1.88, endZ + endSign * 0.16);
+          const gangway = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.54, 0.44), redMat);
+          gangway.position.set(0, 1.88, endZ + endSign * 0.18);
+          const gangwayWindow = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.46), glassMat);
+          gangwayWindow.position.set(0, 2.48, endZ + endSign * 0.19);
 
-          const upperMask = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.18, 0.42), darkMaskMat);
-          upperMask.position.set(0, 2.54, endZ + endSign * 0.16);
-          const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.92, 0.44), glassMat);
-          windshield.position.set(0, 2.48, endZ + endSign * 0.18);
+          const upperMask = new THREE.Mesh(new THREE.BoxGeometry(2.76, 1.2, 0.44), darkMaskMat);
+          upperMask.position.set(0, 2.54, endZ + endSign * 0.18);
+          const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.92, 0.46), glassMat);
+          windshield.position.set(0, 2.48, endZ + endSign * 0.2);
 
-          const destLed = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.46), ledDestMat);
-          destLed.position.set(0, 3.24, endZ + endSign * 0.18);
+          [-0.78, 0.78].forEach((wx) => {
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.5, 0.04), wiperMat);
+            wiper.position.set(wx, 2.32, endZ + endSign * 0.44);
+            wiper.rotation.z = 0.22;
+            carGroup.add(wiper);
+          });
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.48, 0.52), underframeMat);
-          skirt.position.set(0, 0.46, endZ + endSign * 0.22);
+          const destLed = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 0.48), ledDestMat);
+          destLed.position.set(0, 3.24, endZ + endSign * 0.2);
 
-          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.65), underframeMat);
-          coupler.position.set(0, 0.84, endZ + endSign * 0.38);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.5, 0.56), underframeMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 0.24);
 
-          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.46), lampMat);
-          hlL.position.set(-0.96, 1.2, endZ + endSign * 0.18);
-          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.46), lampMat);
-          hlR.position.set(0.96, 1.2, endZ + endSign * 0.18);
+          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.7), underframeMat);
+          coupler.position.set(0, 0.84, endZ + endSign * 0.42);
 
-          carGroup.add(redFace, gangway, upperMask, windshield, destLed, skirt, coupler, hlL, hlR);
+          const lightCaseL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.48), darkMaskMat);
+          lightCaseL.position.set(-0.96, 1.22, endZ + endSign * 0.19);
+          const lightCaseR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.48), darkMaskMat);
+          lightCaseR.position.set(0.96, 1.22, endZ + endSign * 0.19);
+
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.5), lampMat);
+          hlL.position.set(-0.96, 1.22, endZ + endSign * 0.21);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.5), lampMat);
+          hlR.position.set(0.96, 1.22, endZ + endSign * 0.21);
+
+          carGroup.add(
+            redFace, gangway, gangwayWindow, upperMask, windshield,
+            destLed, skirt, coupler, lightCaseL, lightCaseR, hlL, hlR
+          );
         }
       }
 
@@ -1940,6 +2248,7 @@ class KyushuRailwaySim {
     if (this.doorsOpen) {
       this.speedKmh = 0;
       this.turnoutShock *= 0.85;
+      this.soundEngine.update(0, this.notch, true);
       return;
     }
 
@@ -1967,13 +2276,17 @@ class KyushuRailwaySim {
     const ds = (this.speedKmh / 3.6) * dt;
     this.distance += ds;
 
+    // ポイント通過時の横揺れショックをマイルドに抑制
     const newOff = this.getOwnTrackOffsetX(this.distance);
     const lateralVel = (newOff - prevOff) / Math.max(0.001, dt);
     if (Math.abs(lateralVel) > 0.35 && this.speedKmh > 5) {
-      this.turnoutShock = Math.sign(lateralVel) * Math.min(1.0, Math.abs(lateralVel) * 0.42) * (this.speedKmh / 85);
+      this.turnoutShock = Math.sign(lateralVel) * Math.min(0.45, Math.abs(lateralVel) * 0.16) * (this.speedKmh / 95);
     } else {
-      this.turnoutShock *= Math.pow(0.05, dt);
+      this.turnoutShock *= Math.pow(0.04, dt);
     }
+
+    // 東芝GTOインバータ・モーター音のリアルタイム更新
+    this.soundEngine.update(this.speedKmh, this.notch, this.doorsOpen);
 
     this.extendRoute(this.distance + 3400);
     this.checkStationStopLogic();
@@ -2040,20 +2353,21 @@ class KyushuRailwaySim {
 
     const eyeHeights = [2.65, 3.35, 4.4];
     const h = eyeHeights[this.cameraMode];
-    const spdRatio = Math.min(1.4, this.speedKmh / 95);
+    const spdRatio = Math.min(1.2, this.speedKmh / 105);
 
+    // レール継ぎ目・枕木振動・フランジ横揺れを大幅に削減（滑らかな乗り心地に調整）
     const jointPhase = (z % 25) / 25;
     let clackY = 0;
     let clackRoll = 0;
     if (this.speedKmh > 1.5) {
       if (jointPhase < 0.032) {
         const p = jointPhase / 0.032;
-        clackY = -Math.sin(p * Math.PI) * 0.034 * spdRatio;
-        clackRoll = Math.sin(p * Math.PI) * 0.008 * spdRatio;
+        clackY = -Math.sin(p * Math.PI) * 0.011 * spdRatio;
+        clackRoll = Math.sin(p * Math.PI) * 0.0024 * spdRatio;
       } else if (jointPhase > 0.065 && jointPhase < 0.097) {
         const p = (jointPhase - 0.065) / 0.032;
-        clackY = -Math.sin(p * Math.PI) * 0.028 * spdRatio;
-        clackRoll = -Math.sin(p * Math.PI) * 0.007 * spdRatio;
+        clackY = -Math.sin(p * Math.PI) * 0.009 * spdRatio;
+        clackRoll = -Math.sin(p * Math.PI) * 0.002 * spdRatio;
       }
     }
 
@@ -2063,18 +2377,18 @@ class KyushuRailwaySim {
     if (this.speedKmh > 1.5) {
       const sleeperWave = Math.sin(z * 9.24) * 0.55 + Math.cos(z * 14.7) * 0.45;
       const flangeWave = Math.sin(z * 3.1) * 0.6 + Math.sin(z * 7.8) * 0.4;
-      rattleY = sleeperWave * 0.014 * spdRatio;
-      rattleX = flangeWave * 0.024 * spdRatio + this.turnoutShock * 0.14;
-      rattleRoll = flangeWave * 0.006 * spdRatio + this.turnoutShock * 0.032;
+      rattleY = sleeperWave * 0.004 * spdRatio;
+      rattleX = flangeWave * 0.007 * spdRatio + this.turnoutShock * 0.05;
+      rattleRoll = flangeWave * 0.0018 * spdRatio + this.turnoutShock * 0.012;
     }
 
     const speedMs = this.speedKmh / 3.6;
-    const centrifugalRoll = -curvature * speedMs * speedMs * 0.011;
+    const centrifugalRoll = -curvature * speedMs * speedMs * 0.008;
     const totalRoll = cantRad + clackRoll + rattleRoll + centrifugalRoll;
 
     this.camera.up.set(-Math.sin(totalRoll), Math.cos(totalRoll), 0);
     this.camera.position.set(cx + rattleX, cy + h + clackY + rattleY, z);
-    this.camera.lookAt(lookX + rattleX * 0.35, lookY + h * 0.92 + (clackY + rattleY) * 0.3, lookZ);
+    this.camera.lookAt(lookX + rattleX * 0.25, lookY + h * 0.92 + (clackY + rattleY) * 0.25, lookZ);
   }
 
   updateHUD() {
@@ -2132,6 +2446,7 @@ class KyushuRailwaySim {
   }
 
   setNotch(n) {
+    this.soundEngine.init();
     if (this.doorsOpen && n > 0) return;
     this.notch = Math.max(-8, Math.min(5, n));
 
@@ -2159,6 +2474,7 @@ class KyushuRailwaySim {
   }
 
   setTrainType(type) {
+    this.soundEngine.init();
     this.trainType = type;
     document.getElementById('btn-express').className = 'btn-mode' + (type === 'express' ? ' active-exp' : '');
     document.getElementById('btn-local').className = 'btn-mode' + (type === 'local' ? ' active-loc' : '');
@@ -2174,6 +2490,7 @@ class KyushuRailwaySim {
   }
 
   toggleDoors() {
+    this.soundEngine.init();
     if (this.speedKmh > 0.5) return;
     const nextSt = this.getNextStation();
     const btn = document.getElementById('btn-door');
@@ -2204,6 +2521,7 @@ class KyushuRailwaySim {
   }
 
   quickPassBoost() {
+    this.soundEngine.init();
     const nextSt = this.getNextStation();
     if (!nextSt) return;
     if (this.doorsOpen) this.toggleDoors();
@@ -2220,6 +2538,7 @@ class KyushuRailwaySim {
   }
 
   soundHorn() {
+    this.soundEngine.init();
     try {
       if (!this.audioCtx) {
         this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2241,7 +2560,10 @@ class KyushuRailwaySim {
   }
 
   setupInputs() {
+    window.addEventListener('pointerdown', () => this.soundEngine.init(), { once: true });
+
     window.addEventListener('keydown', (e) => {
+      this.soundEngine.init();
       if (e.key === 'ArrowUp' || e.key === 's' || e.key === 'S') {
         e.preventDefault();
         this.setNotch(this.notch + 1);
