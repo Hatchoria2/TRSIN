@@ -2331,3 +2331,23 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   sim = new KyushuRailwaySim();
 });
+let sim;
+function startSimulator() {
+  if (typeof THREE === 'undefined') {
+    const banner = document.getElementById('status-banner');
+    if (banner) {
+      banner.className = 'status-banner warn';
+      banner.textContent = 'Three.jsの読み込みに失敗しました。通信環境を確認してください。';
+    }
+    return;
+  }
+  if (!sim) {
+    sim = new KyushuRailwaySim();
+  }
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', startSimulator);
+} else {
+  startSimulator();
+}
