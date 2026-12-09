@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>JR九州 運転シミュレーター（高架ターミナル・発車案内・ガタガタ振動・大高低差版）</title>
   <link rel="stylesheet" href="style.css" />
+  <script>
+    // 画面上にエラー内容とファイル読み込み状況を直接表示するデバッグ用スクリプト
+    window.addEventListener('error', function(e) {
+      var box = document.getElementById('debug-error-box');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'debug-error-box';
+        box.style.cssText = 'position:fixed;top:25%;left:5%;right:5%;z-index:99999;background:rgba(180,20,20,0.95);color:#fff;padding:16px;border-radius:10px;border:2px solid #fca5a5;font-family:monospace;font-size:13px;line-height:1.5;word-break:break-all;';
+        document.body.appendChild(box);
+      }
+      var targetInfo = (e.target && e.target.src) ? ('ファイル読み込み失敗: ' + e.target.src) : '';
+      var msgInfo = e.message ? (e.message + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')') : '';
+      box.innerHTML += '<div>⚠️ ' + (targetInfo || msgInfo || '不明なエラー') + '</div>';
+    }, true);
+  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
