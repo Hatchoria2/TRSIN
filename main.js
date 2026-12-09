@@ -235,10 +235,6 @@ const KYUSHU_LOOP_STATIONS = [
   { name: "吉塚", kana: "よしづか", line: "鹿児島本線", expressStop: true }
 ];
 
-/**
- * 線路中心Xオフセット（左側通行）
- * 1番線(+11.4m) - [島式ホーム:+8.6m] - 2番線(+5.8m) - [中ホーム:+3.85m] - 3番線(+1.9m) | 4番線(-1.9m) ...
- */
 const TRACK_X = {
   DOWN_OUTER:  11.4,
   DOWN_SIDING:  5.8,
@@ -322,7 +318,6 @@ class KyushuRailwaySim {
   }
 
   initTextures() {
-    // 1. リアル砕石バラストテクスチャ
     const bCanvas = document.createElement('canvas');
     bCanvas.width = 512; bCanvas.height = 512;
     const bCtx = bCanvas.getContext('2d');
@@ -388,7 +383,6 @@ class KyushuRailwaySim {
     this.ballastTex.wrapT = THREE.RepeatWrapping;
     this.ballastTex.anisotropy = 8;
 
-    // 2. 枕木テクスチャ
     const sCanvas = document.createElement('canvas');
     sCanvas.width = 256; sCanvas.height = 64;
     const sCtx = sCanvas.getContext('2d');
@@ -400,7 +394,6 @@ class KyushuRailwaySim {
     }
     this.sleeperTex = new THREE.CanvasTexture(sCanvas);
 
-    // 3. 813系 側面テクスチャ
     const wCanvas = document.createElement('canvas');
     wCanvas.width = 1024; wCanvas.height = 256;
     const wCtx = wCanvas.getContext('2d');
@@ -442,7 +435,6 @@ class KyushuRailwaySim {
     });
     this.side813Tex = new THREE.CanvasTexture(wCanvas);
 
-    // 4. 883系「ソニック」側面テクスチャ
     const s883Canvas = document.createElement('canvas');
     s883Canvas.width = 1024; s883Canvas.height = 256;
     const c883 = s883Canvas.getContext('2d');
@@ -475,7 +467,6 @@ class KyushuRailwaySim {
     }
     this.side883Tex = new THREE.CanvasTexture(s883Canvas);
 
-    // 5. 787系「つばめ」側面テクスチャ
     const s787Canvas = document.createElement('canvas');
     s787Canvas.width = 1024; s787Canvas.height = 256;
     const c787 = s787Canvas.getContext('2d');
@@ -506,7 +497,6 @@ class KyushuRailwaySim {
     }
     this.side787Tex = new THREE.CanvasTexture(s787Canvas);
 
-    // 6. 高架ターミナル駅舎ガラスファサード
     const bldgCanvas = document.createElement('canvas');
     bldgCanvas.width = 512; bldgCanvas.height = 256;
     const bc = bldgCanvas.getContext('2d');
@@ -522,7 +512,6 @@ class KyushuRailwaySim {
     }
     this.terminalGlassTex = new THREE.CanvasTexture(bldgCanvas);
 
-    // 7. ホーム上のコンビニ店舗テクスチャ
     const cvsCanvas = document.createElement('canvas');
     cvsCanvas.width = 512; cvsCanvas.height = 256;
     const cv = cvsCanvas.getContext('2d');
@@ -726,7 +715,6 @@ class KyushuRailwaySim {
       metalness: 0.85,
       roughness: 0.2
     });
-
     this.downMainRailL = this.createRibbonMesh(railMat, 3);
     this.downMainRailR = this.createRibbonMesh(railMat, 3);
     this.upMainRailL = this.createRibbonMesh(railMat, 3);
@@ -2319,18 +2307,6 @@ class KyushuRailwaySim {
   }
 }
 
-let sim;
-window.addEventListener('DOMContentLoaded', () => {
-  if (typeof THREE === 'undefined') {
-    const banner = document.getElementById('status-banner');
-    if (banner) {
-      banner.className = 'status-banner warn';
-      banner.textContent = 'Three.jsの読み込みに失敗しました。通信環境を確認してください。';
-    }
-    return;
-  }
-  sim = new KyushuRailwaySim();
-});
 let sim;
 function startSimulator() {
   if (typeof THREE === 'undefined') {
