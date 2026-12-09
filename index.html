@@ -262,7 +262,7 @@
       <div class="speed-digital">
         <div id="speed-val" class="speed-num">0</div>
         <div class="speed-unit">km/h</div>
-        <div id="limit-badge" class="limit-badge">制限 130 km/h</div>
+        <div id="limit-badge" class="limit-badge">制限 300 km/h</div>
       </div>
       <div class="sub-gauges">
         <div class="gauge-cell">
@@ -1700,7 +1700,7 @@ class KyushuRailwaySim {
 
     let newSpeed = this.speedKmh + (cmdAccel + gradeAccel - rollingDrag) * dt;
     if (newSpeed < 0) newSpeed = 0;
-    if (newSpeed > 145) newSpeed = 145;
+    if (newSpeed > 300) newSpeed = 300;
     this.speedKmh = newSpeed;
 
     const ds = (this.speedKmh / 3.6) * dt;
@@ -1728,7 +1728,7 @@ class KyushuRailwaySim {
     } else {
       if (!this.doorsOpen) {
         btnDoor.disabled = true;
-        if (this.speedKmh > 130) {
+        if (this.speedKmh > 300) {
           banner.className = 'status-banner warn';
           banner.textContent = '速度超過注意！ブレーキで減速してください';
         } else if (!isTargetStop && distToStop > 0 && distToStop < 450) {
@@ -1802,7 +1802,7 @@ class KyushuRailwaySim {
     const spd = Math.round(this.speedKmh);
     document.getElementById('speed-val').textContent = spd;
     const lim = document.getElementById('limit-badge');
-    lim.className = 'limit-badge' + (spd > 130 ? ' over' : '');
+    lim.className = 'limit-badge' + (spd > 300 ? ' over' : '');
 
     document.getElementById('odo-val').textContent = `${(this.distance / 1000).toFixed(1)} km`;
     const grade = this.getGradePermil(this.distance);
