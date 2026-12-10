@@ -251,7 +251,7 @@ const SCENERY_ZONES = [
   { name: "海岸・オーシャン", sky: 0x70c5f8, fog: 0x9ad8fc, ground: 0x3b7a9e }
 ];
 
-// JR九州813系（東芝GTO-VVVF個別制御）高音質・車内空間リバーブ＆PWM波形合成サウンドエンジン
+// JR九州883系・813系（東芝GTO-VVVF個別制御）高音質・車内空間リバーブ＆PWM波形合成サウンドエンジン
 class ToshibaGTOSoundEngine {
   constructor() {
     this.ctx = null;
@@ -262,7 +262,6 @@ class ToshibaGTOSoundEngine {
     this.reverbSend = null;
     this.noiseBuffer = null;
 
-    // 東芝GTO-VVVF PWMパルス合成オシレーター
     this.vvvfOscA = null;
     this.vvvfOscB = null;
     this.vvvfOscSub = null;
@@ -274,37 +273,31 @@ class ToshibaGTOSoundEngine {
     this.vvvfLowpass = null;
     this.vvvfGain = null;
 
-    // 誘導電動機＆TD平行カルダン駆動音（100km/h巡航時の「フォーーーン」という響き）
     this.motorOscBase = null;
     this.motorOscGear = null;
     this.motorOscHarm = null;
     this.motorFilter = null;
     this.motorGain = null;
 
-    // 車内環境・レール連続走行音・床下冷却ブロワー
     this.rollFilter = null;
     this.rollGain = null;
     this.blowerGain = null;
   }
 
-  // 実車GTOサイリスタPWMスイッチング特有の奇数・偶数次倍音を含むカスタム波形を生成
   createGTOPWMWave(ctx) {
     const harmonics = 24;
     const real = new Float32Array(harmonics);
     const imag = new Float32Array(harmonics);
     for (let n = 1; n < harmonics; n++) {
       if (n % 2 === 1) {
-        // 奇数次倍音を強調しつつ高域を自然減衰（GTO特有の太く芯のあるパルス音）
         imag[n] = (1 / Math.pow(n, 1.15)) * (n === 3 ? 0.85 : n === 5 ? 0.65 : 1.0);
       } else {
-        // 偶数次倍音をわずかに混ぜて非対称PWMの厚みを持たせる
         imag[n] = 0.18 / Math.pow(n, 1.4);
       }
     }
     return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
   }
 
-  // 813系客室内の残響インパルス応答（床下からの反響・ガラス窓と天井の初期反射）を生成
   createCabinImpulseResponse(ctx) {
     const duration = 0.68;
     const rate = ctx.sampleRate;
@@ -315,7 +308,6 @@ class ToshibaGTOSoundEngine {
       const channelData = impulse.getChannelData(ch);
       for (let i = 0; i < length; i++) {
         const t = i / rate;
-        // 初期反射（床・窓からの短い跳ね返り）＋車内拡散残響
         const early = t < 0.045 ? Math.sin(t * 950 + ch * 1.1) * 0.45 : 0;
         const decay = Math.exp(-t * 8.2);
         const white = (Math.random() * 2 - 1);
@@ -337,7 +329,6 @@ class ToshibaGTOSoundEngine {
 
     this.ctx = new AudioCtx();
 
-    // マスターダイナミクスコンプレッサー（音割れ防止＆車内録音のまとまり感）
     this.compressor = this.ctx.createDynamicsCompressor();
     this.compressor.threshold.value = -16;
     this.compressor.knee.value = 18;
@@ -351,7 +342,6 @@ class ToshibaGTOSoundEngine {
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
 
-    // 車内空間コンボリューション・リバーブ（バイノーラル録音の空気感）
     this.cabinReverb = this.ctx.createConvolver();
     this.cabinReverb.buffer = this.createCabinImpulseResponse(this.ctx);
 
@@ -360,7 +350,6 @@ class ToshibaGTOSoundEngine {
     this.reverbSend.connect(this.cabinReverb);
     this.cabinReverb.connect(this.compressor);
 
-    // ピンクノイズバッファ（レール走行音・ドア空気音・床下ブロワー共用）
     const bufferSize = this.ctx.sampleRate * 3;
     this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
@@ -374,7 +363,6 @@ class ToshibaGTOSoundEngine {
       data[i] = (b0 + b1 + b2 + b3 + white * 0.5362) * 0.08;
     }
 
-    // 1. 813系 東芝GTO-VVVFインバータ回路（PWMカスタム波形＋車体共鳴フォルマント）
     const pwmWave = this.createGTOPWMWave(this.ctx);
 
     this.vvvfFormant1 = this.ctx.createBiquadFilter();
@@ -389,7 +377,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfFormant2.Q.value = 3.2;
     this.vvvfFormant2.gain.value = 5.0;
 
-    // 床から客室内へ透過する際の自然な高域減衰（シンセの耳障りな角を取る）
     this.vvvfLowpass = this.ctx.createBiquadFilter();
     this.vvvfLowpass.type = 'lowpass';
     this.vvvfLowpass.frequency.value = 1480;
@@ -398,27 +385,22 @@ class ToshibaGTOSoundEngine {
     this.vvvfGain = this.ctx.createGain();
     this.vvvfGain.gain.value = 0.0;
 
-    // 第1ユニットGTOキャリア
     this.vvvfOscA = this.ctx.createOscillator();
     this.vvvfOscA.setPeriodicWave(pwmWave);
     this.vvvfOscA.frequency.value = 285;
 
-    // 第2ユニットGTOキャリア（1C1M個別制御の微妙な位相差コーラス）
     this.vvvfOscB = this.ctx.createOscillator();
     this.vvvfOscB.setPeriodicWave(pwmWave);
     this.vvvfOscB.frequency.value = 287.2;
 
-    // 床下リアクトル・トランスの重低音うなり
     this.vvvfOscSub = this.ctx.createOscillator();
     this.vvvfOscSub.type = 'sine';
     this.vvvfOscSub.frequency.value = 142.5;
 
-    // スイッチング高調波成分
     this.vvvfOscHarm = this.ctx.createOscillator();
     this.vvvfOscHarm.type = 'triangle';
     this.vvvfOscHarm.frequency.value = 570;
 
-    // 電源リップル・微妙な揺らぎLFO
     this.vvvfLfo = this.ctx.createOscillator();
     this.vvvfLfo.type = 'sine';
     this.vvvfLfo.frequency.value = 5.4;
@@ -460,7 +442,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfOscHarm.start();
     this.vvvfLfo.start();
 
-    // 2. 誘導電動機＆TD平行カルダン駆動音（100km/h巡航時に澄んで響く走行音）
     this.motorGain = this.ctx.createGain();
     this.motorGain.gain.value = 0.0;
 
@@ -499,7 +480,6 @@ class ToshibaGTOSoundEngine {
     this.motorOscGear.start();
     this.motorOscHarm.start();
 
-    // 3. 車内レール連続走行ノイズ
     const noiseSource = this.ctx.createBufferSource();
     noiseSource.buffer = this.noiseBuffer;
     noiseSource.loop = true;
@@ -517,7 +497,6 @@ class ToshibaGTOSoundEngine {
     this.rollGain.connect(this.reverbSend);
     noiseSource.start();
 
-    // 4. 床下主変換装置冷却ブロワー＆車内空調の微細な暗騒音（空気感の土台）
     const blowerSource = this.ctx.createBufferSource();
     blowerSource.buffer = this.noiseBuffer;
     blowerSource.loop = true;
@@ -538,7 +517,6 @@ class ToshibaGTOSoundEngine {
     this.initialized = true;
   }
 
-  // レール継ぎ目ジョイント音（「タタン・タタン」車内反響付き）
   playJointClack(speedKmh, isSecondAxle = false) {
     if (!this.initialized || !this.ctx || !this.noiseBuffer || speedKmh < 2.0) return;
     const now = this.ctx.currentTime;
@@ -580,13 +558,11 @@ class ToshibaGTOSoundEngine {
     thudOsc.stop(now + 0.09);
   }
 
-  // 813系実車仕様：単音「ポーン」ドアチャイム（車内反響付き）＋空気式ドア開閉音
   playDoorChime(isOpening) {
     this.init();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // ① JR九州813系 単音チャイム（「ポーン」：落ち着いた金属ベル音＋車内残響）
     const freq = 493.88; // B4
     const osc1 = this.ctx.createOscillator();
     osc1.type = 'sine';
@@ -631,7 +607,6 @@ class ToshibaGTOSoundEngine {
     osc3.start(now);
     osc3.stop(now + 0.18);
 
-    // ② 電磁弁の切替音「カシュッ」＋ 空気シリンダー排気「プシューーーッ」
     const actionDelay = 0.22;
     if (this.noiseBuffer) {
       const valveStart = now + actionDelay;
@@ -653,7 +628,6 @@ class ToshibaGTOSoundEngine {
       valveGain.connect(this.reverbSend);
       valveSrc.start(valveStart, 0.1, 0.17);
 
-      // 空気シリンダー動作音
       const airStart = valveStart + 0.08;
       const airDur = isOpening ? 0.98 : 1.22;
       const airSrc = this.ctx.createBufferSource();
@@ -678,7 +652,6 @@ class ToshibaGTOSoundEngine {
       airSrc.start(airStart, 0.2, airDur + 0.05);
     }
 
-    // ③ 扉が戸当たりゴム・戸袋に収まる重厚な「バタン！（ドンッ）」音
     const slamTime = now + actionDelay + (isOpening ? 1.02 : 1.24);
     const slamOsc = this.ctx.createOscillator();
     slamOsc.type = 'sine';
@@ -696,7 +669,6 @@ class ToshibaGTOSoundEngine {
     slamOsc.start(slamTime);
     slamOsc.stop(slamTime + 0.20);
 
-    // 戸閉時のラッチ金属音（「ガチャン」）
     if (!isOpening && this.noiseBuffer) {
       const latchSrc = this.ctx.createBufferSource();
       latchSrc.buffer = this.noiseBuffer;
@@ -733,7 +705,6 @@ class ToshibaGTOSoundEngine {
         ? (0.44 + (Math.min(7, Math.abs(notch)) / 7) * 0.46)
         : 0;
 
-    // 813系 東芝GTO-VVVF（起動時の間延びした立ち上がり → 5段非同期変調 → 同期3パルス → 1パルス）
     let carrierFreq = 285;
     let vvvfVol = 0;
     let formantFreq = 450;
@@ -777,7 +748,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfFormant1.frequency.setTargetAtTime(formantFreq, now, 0.05);
     this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.052);
 
-    // 誘導電動機＆TD平行カルダン駆動音（80〜100km/h巡航時に「フォーーーン」と車内に響く）
     const motorBaseFreq = 50 + speedKmh * 6.5;
     const cruisePresence = speedKmh > 42 ? Math.min(0.30, ((speedKmh - 42) / 58) * 0.30) : 0;
     const motorVol = speedKmh > 0.5
@@ -788,7 +758,6 @@ class ToshibaGTOSoundEngine {
     this.motorOscHarm.frequency.setTargetAtTime(motorBaseFreq * 2.0, now, 0.045);
     this.motorGain.gain.setTargetAtTime(motorVol, now, 0.06);
 
-    // 車内レール連続走行ノイズ
     const rollVol = speedKmh > 0.5 ? Math.min(0.46, (speedKmh / 130) * 0.42) : 0;
     const rollCutoff = 125 + speedKmh * 5.0;
     this.rollGain.gain.setTargetAtTime(rollVol, now, 0.08);
@@ -825,8 +794,19 @@ class KyushuRailwaySim {
     this.audioCtx = null;
     this.soundEngine = new ToshibaGTOSoundEngine();
 
+    // 883系実車写真ベース 運転台コクピット用参照
+    this.cab883Group = null;
+    this.cabHandlePivot = null;
+    this.cabGaugeCanvas = null;
+    this.cabGaugeCtx = null;
+    this.cabGaugeTex = null;
+    this.cabMonitorCanvas = null;
+    this.cabMonitorCtx = null;
+    this.cabMonitorTex = null;
+
     this.initThree();
     this.initTextures();
+    this.buildCab883Cockpit();
     this.buildTrackRibbons();
     this.buildSleepersAndPoles();
     this.extendRoute(4600);
@@ -845,18 +825,23 @@ class KyushuRailwaySim {
     this.scene.background = new THREE.Color(0x88c2eb);
     this.scene.fog = new THREE.FogExp2(0x9bcce8, 0.00112);
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 1250);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 1250);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.appendChild(this.renderer.domElement);
 
-    const hemi = new THREE.HemisphereLight(0xeef7ff, 0x4b5c47, 0.98);
+    const hemi = new THREE.HemisphereLight(0xf4faff, 0x556850, 1.08);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff8e7, 1.15);
+    const sun = new THREE.DirectionalLight(0xfffaf0, 1.25);
     sun.position.set(130, 230, 150);
     this.scene.add(sun);
+
+    // 対向車や前方の列車を明るく照らす補助ライト
+    const frontFill = new THREE.DirectionalLight(0xe3f2fd, 0.55);
+    frontFill.position.set(-100, 90, -140);
+    this.scene.add(frontFill);
 
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -942,15 +927,15 @@ class KyushuRailwaySim {
     }
     this.sleeperTex = new THREE.CanvasTexture(sCanvas);
 
-    // 813系側面テクスチャ（ステンレスヘアライン光沢＋ビード陰影）
+    // 813系側面テクスチャ
     const wCanvas = document.createElement('canvas');
     wCanvas.width = 1024; wCanvas.height = 256;
     const wCtx = wCanvas.getContext('2d');
     const grad813 = wCtx.createLinearGradient(0, 0, 0, 256);
-    grad813.addColorStop(0, '#eef2f6');
-    grad813.addColorStop(0.45, '#d5dde5');
+    grad813.addColorStop(0, '#f4f7fa');
+    grad813.addColorStop(0.45, '#dde5ed');
     grad813.addColorStop(0.52, '#ffffff');
-    grad813.addColorStop(1, '#bcc6d0');
+    grad813.addColorStop(1, '#c8d2dc');
     wCtx.fillStyle = grad813;
     wCtx.fillRect(0, 0, 1024, 256);
     wCtx.fillStyle = '#aeb9c4';
@@ -967,7 +952,7 @@ class KyushuRailwaySim {
     wCtx.fillText('クハ813', 312, 201);
 
     [130, 470, 810].forEach((dx) => {
-      wCtx.fillStyle = '#c62828';
+      wCtx.fillStyle = '#d32f2f';
       wCtx.fillRect(dx, 32, 84, 218);
       wCtx.fillStyle = '#0f172a';
       wCtx.fillRect(dx + 41, 32, 2, 218);
@@ -991,65 +976,65 @@ class KyushuRailwaySim {
     });
     this.side813Tex = new THREE.CanvasTexture(wCanvas);
 
-    // 883系ソニック側面テクスチャ（メタリックブルー鏡面ハイライト）
+    // 883系ソニック側面テクスチャ（鮮やかなメタリック・ソニックブルー塗装）
     const s883Canvas = document.createElement('canvas');
     s883Canvas.width = 1024; s883Canvas.height = 256;
     const c883 = s883Canvas.getContext('2d');
     const grad883 = c883.createLinearGradient(0, 0, 0, 256);
-    grad883.addColorStop(0, '#0a3d91');
-    grad883.addColorStop(0.46, '#1976d2');
+    grad883.addColorStop(0, '#0055cc');
+    grad883.addColorStop(0.44, '#1e88e5');
     grad883.addColorStop(0.52, '#64b5f6');
-    grad883.addColorStop(0.6, '#0d47a1');
-    grad883.addColorStop(1, '#062152');
+    grad883.addColorStop(0.62, '#0266d6');
+    grad883.addColorStop(1, '#003d99');
     c883.fillStyle = grad883;
     c883.fillRect(0, 0, 1024, 256);
-    c883.fillStyle = '#ffd600';
+    c883.fillStyle = '#ffea00';
     c883.fillRect(0, 152, 1024, 16);
-    c883.fillStyle = '#e53935';
+    c883.fillStyle = '#f44336';
     c883.fillRect(442, 142, 140, 32);
     c883.fillStyle = '#ffffff';
     c883.font = 'bold 18px sans-serif';
     c883.fillText('SONIC 883', 462, 164);
     [76, 868].forEach((dx) => {
-      c883.fillStyle = '#072456';
+      c883.fillStyle = '#0044aa';
       c883.fillRect(dx, 34, 68, 216);
-      c883.fillStyle = '#ffd600';
+      c883.fillStyle = '#ffea00';
       c883.fillRect(dx, 152, 68, 16);
       c883.fillStyle = '#0f172a';
       c883.fillRect(dx + 18, 50, 32, 74);
     });
     for (let wx = 175; wx <= 775; wx += 98) {
-      c883.fillStyle = '#0b131e';
+      c883.fillStyle = '#0d192b';
       c883.fillRect(wx, 48, 84, 76);
-      c883.fillStyle = 'rgba(144, 202, 249, 0.3)';
-      c883.fillRect(wx + 2, 50, 80, 10);
+      c883.fillStyle = 'rgba(187, 222, 251, 0.35)';
+      c883.fillRect(wx + 2, 50, 80, 12);
     }
     this.side883Tex = new THREE.CanvasTexture(s883Canvas);
 
-    // 787系つばめ側面テクスチャ（ガンメタリック光沢帯）
+    // 787系つばめ側面テクスチャ
     const s787Canvas = document.createElement('canvas');
     s787Canvas.width = 1024; s787Canvas.height = 256;
     const c787 = s787Canvas.getContext('2d');
     const grad787 = c787.createLinearGradient(0, 0, 0, 256);
-    grad787.addColorStop(0, '#454c54');
-    grad787.addColorStop(0.5, '#606973');
-    grad787.addColorStop(0.55, '#373d45');
-    grad787.addColorStop(1, '#262b30');
+    grad787.addColorStop(0, '#5a636e');
+    grad787.addColorStop(0.5, '#788390');
+    grad787.addColorStop(0.55, '#48505a');
+    grad787.addColorStop(1, '#343a42');
     c787.fillStyle = grad787;
     c787.fillRect(0, 0, 1024, 256);
-    c787.fillStyle = '#12161c';
+    c787.fillStyle = '#141920';
     c787.fillRect(0, 42, 1024, 88);
-    c787.fillStyle = '#cfd8dc';
+    c787.fillStyle = '#e0e7ec';
     c787.fillRect(0, 154, 1024, 18);
-    c787.fillStyle = '#eceff1';
+    c787.fillStyle = '#f5f7fa';
     c787.fillRect(456, 140, 112, 40);
-    c787.fillStyle = '#c62828';
+    c787.fillStyle = '#d32f2f';
     c787.fillRect(466, 152, 92, 18);
     c787.fillStyle = '#ffffff';
     c787.font = 'bold 13px sans-serif';
     c787.fillText('TSUBAME 787', 470, 166);
     [72, 872].forEach((dx) => {
-      c787.fillStyle = '#262b31';
+      c787.fillStyle = '#383f47';
       c787.fillRect(dx, 32, 68, 218);
       c787.fillStyle = '#0d131a';
       c787.fillRect(dx + 18, 48, 32, 74);
@@ -1057,19 +1042,19 @@ class KyushuRailwaySim {
     for (let wx = 172; wx <= 772; wx += 98) {
       c787.fillStyle = '#091018';
       c787.fillRect(wx, 48, 84, 76);
-      c787.fillStyle = 'rgba(207, 216, 220, 0.28)';
+      c787.fillStyle = 'rgba(207, 216, 220, 0.32)';
       c787.fillRect(wx, 48, 84, 8);
     }
     this.side787Tex = new THREE.CanvasTexture(s787Canvas);
 
-    // ライトの光芒（ハロー／レンズフレア）テクスチャ
+    // ライトの光芒テクスチャ
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 128; glowCanvas.height = 128;
     const gCtx = glowCanvas.getContext('2d');
     const radGrad = gCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
-    radGrad.addColorStop(0, 'rgba(255, 255, 245, 1.0)');
-    radGrad.addColorStop(0.25, 'rgba(255, 250, 210, 0.85)');
-    radGrad.addColorStop(0.55, 'rgba(255, 235, 160, 0.28)');
+    radGrad.addColorStop(0, 'rgba(255, 255, 250, 1.0)');
+    radGrad.addColorStop(0.28, 'rgba(255, 252, 220, 0.92)');
+    radGrad.addColorStop(0.58, 'rgba(255, 240, 175, 0.36)');
     radGrad.addColorStop(1, 'rgba(255, 235, 160, 0.0)');
     gCtx.fillStyle = radGrad;
     gCtx.fillRect(0, 0, 128, 128);
@@ -1124,6 +1109,322 @@ class KyushuRailwaySim {
     cv.fillStyle = '#ef4444';
     cv.fillRect(264, 130, 194, 55);
     this.convenienceTex = new THREE.CanvasTexture(cvsCanvas);
+  }
+
+  // 自車883系・実車写真ベースの運転台コクピット（3Dモデル＆動的計器盤）を構築
+  buildCab883Cockpit() {
+    this.cab883Group = new THREE.Group();
+
+    // 計器盤・デジタルモニタ用の動的キャンバス
+    this.cabGaugeCanvas = document.createElement('canvas');
+    this.cabGaugeCanvas.width = 512;
+    this.cabGaugeCanvas.height = 256;
+    this.cabGaugeCtx = this.cabGaugeCanvas.getContext('2d');
+    this.cabGaugeTex = new THREE.CanvasTexture(this.cabGaugeCanvas);
+
+    this.cabMonitorCanvas = document.createElement('canvas');
+    this.cabMonitorCanvas.width = 256;
+    this.cabMonitorCanvas.height = 192;
+    this.cabMonitorCtx = this.cabMonitorCanvas.getContext('2d');
+    this.cabMonitorTex = new THREE.CanvasTexture(this.cabMonitorCanvas);
+
+    const deskDarkMat = new THREE.MeshLambertMaterial({ color: 0x1b222c });
+    const deskBlueGreyMat = new THREE.MeshLambertMaterial({ color: 0x263242 });
+    const sonicBlueTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x0055cc,
+      metalness: 0.6,
+      roughness: 0.25
+    });
+    const pillarBlackMat = new THREE.MeshLambertMaterial({ color: 0x11151c });
+    const metalChromeMat = new THREE.MeshStandardMaterial({
+      color: 0xd8e0e8,
+      metalness: 0.88,
+      roughness: 0.18
+    });
+    const yellowBtnMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
+    const redBtnMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const greenLampMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+    // 1. 運転台メインデスク（883系特有のブラック×メタリックブルーの曲面風コンソール）
+    const mainDesk = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.48, 0.72), deskDarkMat);
+    mainDesk.position.set(0.08, -0.66, -0.68);
+    this.cab883Group.add(mainDesk);
+
+    const deskTopSlope = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.08, 0.68), deskBlueGreyMat);
+    deskTopSlope.position.set(0.08, -0.41, -0.66);
+    deskTopSlope.rotation.x = 0.22;
+    this.cab883Group.add(deskTopSlope);
+
+    // 883系らしいソニックブルーのアクセントモール
+    const sonicAccentBar = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.032, 0.04), sonicBlueTrimMat);
+    sonicAccentBar.position.set(0.08, -0.35, -0.96);
+    this.cab883Group.add(sonicAccentBar);
+
+    // 2. 中央計器フード＆アナログ／デジタル速度計・圧力計・ATS表示灯パネル
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.28, 0.34), pillarBlackMat);
+    meterHood.position.set(0.02, -0.31, -0.76);
+    meterHood.rotation.x = 0.38;
+    this.cab883Group.add(meterHood);
+
+    const gaugeScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.24),
+      new THREE.MeshBasicMaterial({ map: this.cabGaugeTex })
+    );
+    gaugeScreen.position.set(0.02, -0.295, -0.595);
+    gaugeScreen.rotation.x = -0.32;
+    this.cab883Group.add(gaugeScreen);
+
+    // 3. 左側：車両情報モニタ画面（TIMS / 883系制御モニタ）
+    const monFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.08), pillarBlackMat);
+    monFrame.position.set(-0.62, -0.29, -0.72);
+    monFrame.rotation.y = 0.22;
+    monFrame.rotation.x = -0.22;
+    this.cab883Group.add(monFrame);
+
+    const monScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.22),
+      new THREE.MeshBasicMaterial({ map: this.cabMonitorTex })
+    );
+    monScreen.position.set(-0.612, -0.288, -0.678);
+    monScreen.rotation.y = 0.22;
+    monScreen.rotation.x = -0.22;
+    this.cab883Group.add(monScreen);
+
+    // 4. 左手：883系 横軸ワンハンドルマスコン（レバー＋握り部＋ノッチ目盛り盤）
+    const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.34), pillarBlackMat);
+    masconBase.position.set(-0.38, -0.36, -0.52);
+    this.cab883Group.add(masconBase);
+
+    const masconScalePlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), metalChromeMat);
+    masconScalePlate.position.set(-0.25, -0.31, -0.52);
+    this.cab883Group.add(masconScalePlate);
+
+    this.cabHandlePivot = new THREE.Group();
+    this.cabHandlePivot.position.set(-0.38, -0.33, -0.52);
+
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 10), metalChromeMat);
+    armL.position.set(-0.08, 0.08, 0);
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 10), metalChromeMat);
+    armR.position.set(0.08, 0.08, 0);
+
+    const gripBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.24, 14), pillarBlackMat);
+    gripBar.rotation.z = Math.PI / 2;
+    gripBar.position.set(0, 0.17, 0);
+
+    const gripYellowRing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.03, 14), yellowBtnMat);
+    gripYellowRing.rotation.z = Math.PI / 2;
+    gripYellowRing.position.set(-0.05, 0.17, 0);
+
+    this.cabHandlePivot.add(armL, armR, gripBar, gripYellowRing);
+    this.cab883Group.add(this.cabHandlePivot);
+
+    // 5. 右手：EBリセットボタン・連絡ブザー・列車の防護無線受話器
+    const rightBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.28), pillarBlackMat);
+    rightBox.position.set(0.56, -0.36, -0.56);
+    this.cab883Group.add(rightBox);
+
+    const ebBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 12), redBtnMat);
+    ebBtn.position.set(0.50, -0.285, -0.54);
+    const buzzerBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), yellowBtnMat);
+    buzzerBtn.position.set(0.58, -0.285, -0.54);
+    const atsConfirmBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), greenLampMat);
+    atsConfirmBtn.position.set(0.65, -0.285, -0.54);
+    this.cab883Group.add(ebBtn, buzzerBtn, atsConfirmBtn);
+
+    // 6. 883系フロントガラス中央のセンターピラー（黒柱）＆左右ピラー＆上部のサンバイザー
+    const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.35, 0.08), pillarBlackMat);
+    centerPillar.position.set(0.34, 0.18, -0.96);
+    centerPillar.rotation.x = 0.24;
+    this.cab883Group.add(centerPillar);
+
+    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.38, 0.14), pillarBlackMat);
+    leftPillar.position.set(-0.88, 0.18, -0.84);
+    leftPillar.rotation.x = 0.24;
+    this.cab883Group.add(leftPillar);
+
+    const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 0.35), pillarBlackMat);
+    roofHeader.position.set(0.08, 0.68, -0.78);
+    this.cab883Group.add(roofHeader);
+
+    // 運転席上部の半透明スモークサンバイザー（実車883系装備）
+    const sunVisor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.54, 0.14, 0.012),
+      new THREE.MeshBasicMaterial({ color: 0x09131f, transparent: true, opacity: 0.62 })
+    );
+    sunVisor.position.set(-0.08, 0.52, -0.84);
+    sunVisor.rotation.x = 0.18;
+    this.cab883Group.add(sunVisor);
+
+    // ワイパーブレード（前面窓下部）
+    const wiperArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.016, 0.016), pillarBlackMat);
+    wiperArm.position.set(0.02, -0.22, -0.97);
+    wiperArm.rotation.z = 0.12;
+    this.cab883Group.add(wiperArm);
+
+    // カメラの子要素としてアタッチし、運転席視線に完全追従させる
+    this.camera.add(this.cab883Group);
+    this.scene.add(this.camera);
+
+    this.updateCab883Instruments();
+  }
+
+  updateCab883Instruments() {
+    if (!this.cab883Group) return;
+
+    // 運転席モード（cameraMode === 0）の時のみ運転台を表示
+    this.cab883Group.visible = (this.cameraMode === 0);
+    if (!this.cab883Group.visible) return;
+
+    // ワンハンドルマスコンの前後傾斜（奥：ブレーキ / 手前：力行）
+    if (this.cabHandlePivot) {
+      let targetAngle = 0;
+      if (this.notch < 0) {
+        targetAngle = (this.notch / 8) * 0.42; // 奥へ倒れる
+      } else if (this.notch > 0) {
+        targetAngle = (this.notch / 5) * 0.38; // 手前へ引く
+      }
+      this.cabHandlePivot.rotation.x = targetAngle;
+    }
+
+    // 計器パネル描画（速度計・圧力計・ATS-SK表示灯・戸閉灯）
+    const ctx = this.cabGaugeCtx;
+    if (ctx) {
+      ctx.fillStyle = '#0d131a';
+      ctx.fillRect(0, 0, 512, 256);
+
+      // 左メーター：883系デジタル＆バー式スピードメーター
+      ctx.fillStyle = '#141e2b';
+      ctx.fillRect(14, 16, 224, 224);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(14, 16, 224, 224);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('SPEED (883 SONIC)', 28, 42);
+
+      // アナログ円弧目盛り
+      const cx = 126, cy = 142, rad = 76;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, Math.PI * 0.78, Math.PI * 2.22);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      const spdRatio = Math.min(1.0, this.speedKmh / 140);
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, Math.PI * 0.78, Math.PI * (0.78 + spdRatio * 1.44));
+      ctx.strokeStyle = this.speedKmh > 130 ? '#ef4444' : '#38bdf8';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      // デジタル速度数値
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 48px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${Math.round(this.speedKmh)}`, cx, cy + 14);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('km/h', cx, cy + 36);
+
+      // 中央：圧力計（BC / MR）
+      ctx.fillStyle = '#141e2b';
+      ctx.fillRect(252, 16, 120, 224);
+      ctx.strokeStyle = '#334155';
+      ctx.strokeRect(252, 16, 120, 224);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('MR / BC kPa', 312, 38);
+
+      // MR針（元空気溜め 800kPa付近）
+      ctx.beginPath();
+      ctx.arc(312, 86, 34, 0, Math.PI * 2);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(312, 86);
+      ctx.lineTo(312 + Math.cos(-0.4) * 28, 86 + Math.sin(-0.4) * 28);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.stroke();
+
+      // BC針（ブレーキシリンダ圧：ブレーキノッチに連動）
+      ctx.beginPath();
+      ctx.arc(312, 178, 34, 0, Math.PI * 2);
+      ctx.strokeStyle = '#475569';
+      ctx.stroke();
+      const bcAng = Math.PI * 0.75 + (this.notch < 0 ? (Math.abs(this.notch) / 8) * 1.4 : 0);
+      ctx.beginPath();
+      ctx.moveTo(312, 178);
+      ctx.lineTo(312 + Math.cos(bcAng) * 28, 178 + Math.sin(bcAng) * 28);
+      ctx.strokeStyle = '#f97316';
+      ctx.stroke();
+
+      // 右側：表示灯群（戸閉灯・ATS-SK・EB・力行/抑速）
+      const lamps = [
+        { label: '戸閉', active: !this.doorsOpen, onColor: '#22c55e' },
+        { label: 'ATS-SK', active: true, onColor: '#22c55e' },
+        { label: 'EB', active: this.notch === -8, onColor: '#ef4444' },
+        { label: '力行', active: this.notch > 0, onColor: '#f59e0b' },
+        { label: '回生', active: this.notch < 0 && this.speedKmh > 6, onColor: '#38bdf8' }
+      ];
+      lamps.forEach((lp, idx) => {
+        const ly = 20 + idx * 44;
+        ctx.fillStyle = lp.active ? lp.onColor : '#1e293b';
+        ctx.fillRect(386, ly, 112, 34);
+        ctx.fillStyle = lp.active ? '#090d12' : '#64748b';
+        ctx.font = 'bold 17px "Hiragino Kaku Gothic ProN", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(lp.label, 442, ly + 23);
+      });
+
+      this.cabGaugeTex.needsUpdate = true;
+    }
+
+    // 左モニタ画面描画（883系車両状態モニタ）
+    const mCtx = this.cabMonitorCtx;
+    if (mCtx) {
+      mCtx.fillStyle = '#07131f';
+      mCtx.fillRect(0, 0, 256, 192);
+      mCtx.strokeStyle = '#0284c7';
+      mCtx.lineWidth = 4;
+      mCtx.strokeRect(2, 2, 252, 188);
+
+      mCtx.fillStyle = '#0284c7';
+      mCtx.fillRect(4, 4, 248, 28);
+      mCtx.fillStyle = '#ffffff';
+      mCtx.font = 'bold 15px sans-serif';
+      mCtx.textAlign = 'left';
+      mCtx.fillText('883系 ソニック 車両モニタ', 12, 23);
+
+      // 編成イラスト（7両編成状態）
+      for (let c = 0; c < 7; c++) {
+        const cx = 14 + c * 33;
+        mCtx.fillStyle = this.doorsOpen ? '#f97316' : '#0ea5e9';
+        mCtx.fillRect(cx, 50, 29, 22);
+        mCtx.fillStyle = '#ffffff';
+        mCtx.font = 'bold 11px sans-serif';
+        mCtx.fillText(`${c + 1}`, cx + 11, 65);
+      }
+
+      const nextSt = this.getNextStation();
+      mCtx.fillStyle = '#facc15';
+      mCtx.font = 'bold 16px "Hiragino Kaku Gothic ProN", sans-serif';
+      mCtx.fillText(`次駅: ${nextSt ? nextSt.name : '博多'}`, 14, 108);
+
+      mCtx.fillStyle = '#4ade80';
+      mCtx.font = 'bold 15px monospace';
+      const dist = nextSt ? Math.max(0, Math.round(nextSt.z - this.distance)) : 0;
+      mCtx.fillText(`残距離: ${dist} m`, 14, 134);
+
+      mCtx.fillStyle = '#e2e8f0';
+      mCtx.font = 'bold 14px sans-serif';
+      mCtx.fillText(`ノッチ: ${this.notch === 0 ? 'N' : this.notch > 0 ? 'P' + this.notch : this.notch === -8 ? 'EB' : 'B' + Math.abs(this.notch)}`, 14, 162);
+
+      this.cabMonitorTex.needsUpdate = true;
+    }
   }
 
   getTrackCenterX(z) {
@@ -1951,7 +2252,7 @@ class KyushuRailwaySim {
     this.stationMeshes.set(st.seq, group);
   }
 
-  // 車体光沢（クリアコート塗装）＆高輝度ライト点灯対応 車両生成
+  // 883系ソニックの車体全体を鮮やかなメタリックブルー化し、対向車の明るさ（環境光反射・光芒）を強化
   createDetailedTrain(series, numCars, isDownDirection = false) {
     const root = new THREE.Group();
     const cars = [];
@@ -1963,74 +2264,92 @@ class KyushuRailwaySim {
     const bodyMat = is883
       ? new THREE.MeshPhysicalMaterial({
           map: this.side883Tex,
-          metalness: 0.88,
-          roughness: 0.14,
+          color: 0xdbeafe,
+          emissive: 0x001a4d,
+          emissiveIntensity: 0.35,
+          metalness: 0.52,
+          roughness: 0.16,
           clearcoat: 1.0,
           clearcoatRoughness: 0.08
         })
       : is787
         ? new THREE.MeshPhysicalMaterial({
             map: this.side787Tex,
-            metalness: 0.78,
-            roughness: 0.18,
+            color: 0xe2e8f0,
+            emissive: 0x161b22,
+            emissiveIntensity: 0.28,
+            metalness: 0.48,
+            roughness: 0.2,
             clearcoat: 0.9,
             clearcoatRoughness: 0.1
           })
         : new THREE.MeshPhysicalMaterial({
             map: this.side813Tex,
-            metalness: 0.82,
-            roughness: 0.16,
+            color: 0xf8fafc,
+            emissive: 0x1e293b,
+            emissiveIntensity: 0.22,
+            metalness: 0.5,
+            roughness: 0.18,
             clearcoat: 1.0,
             clearcoatRoughness: 0.09
           });
 
+    // 883系先頭車の鮮やかなメタリック・ソニックブルー塗装
     const metallicBlueMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0b3d91,
-      metalness: 0.9,
+      color: 0x0066ee,
+      emissive: 0x002266,
+      emissiveIntensity: 0.42,
+      metalness: 0.55,
       roughness: 0.14,
       clearcoat: 1.0,
       clearcoatRoughness: 0.07
     });
     const charcoal787Mat = new THREE.MeshPhysicalMaterial({
-      color: 0x353b42,
-      metalness: 0.78,
-      roughness: 0.18,
+      color: 0x4b5563,
+      emissive: 0x181c22,
+      emissiveIntensity: 0.28,
+      metalness: 0.48,
+      roughness: 0.2,
       clearcoat: 0.9,
       clearcoatRoughness: 0.1
     });
     const roofMat = new THREE.MeshStandardMaterial({
-      color: is883 ? 0x163b73 : is787 ? 0x2a2f36 : 0x7b8691,
-      metalness: 0.55,
-      roughness: 0.35
+      color: is883 ? 0x0055cc : is787 ? 0x3b424c : 0x8fa0b0,
+      emissive: is883 ? 0x001a4d : 0x000000,
+      emissiveIntensity: is883 ? 0.3 : 0,
+      metalness: 0.45,
+      roughness: 0.32
     });
-    const underframeMat = new THREE.MeshLambertMaterial({ color: 0x15191f });
+    const underframeMat = new THREE.MeshLambertMaterial({ color: 0x1e242c });
     const darkMaskMat = new THREE.MeshPhysicalMaterial({
-      color: 0x090d12,
-      metalness: 0.5,
+      color: 0x0c121a,
+      metalness: 0.4,
       roughness: 0.15,
       clearcoat: 0.8
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x07101c,
-      metalness: 0.95,
-      roughness: 0.04,
+      color: 0x0b192c,
+      metalness: 0.85,
+      roughness: 0.05,
       clearcoat: 1.0
     });
     const redMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc62828,
-      metalness: 0.45,
+      color: 0xdc2626,
+      emissive: 0x330505,
+      emissiveIntensity: 0.25,
+      metalness: 0.35,
       roughness: 0.18,
       clearcoat: 0.9
     });
-    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
-    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, metalness: 0.88, roughness: 0.16 });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.18 });
 
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const fogLightMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
+    const fogLightMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
     const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
     const glowHeadMat = new THREE.MeshBasicMaterial({
       map: this.headlightGlowTex,
-      color: 0xfffde7,
+      color: 0xfffff0,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false
@@ -2051,7 +2370,7 @@ class KyushuRailwaySim {
     };
 
     const ledDestMat = new THREE.MeshBasicMaterial({ color: 0xff9100 });
-    const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x12151a });
+    const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x161b22 });
     const wiperMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
 
     const carPitch = is813 ? 20.3 : 20.8;
@@ -2065,9 +2384,9 @@ class KyushuRailwaySim {
       carGroup.add(body);
 
       [-1.44, 1.44].forEach((rx) => {
-        const rainGutter = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, carBodyLen), silverMat);
+        const rainGutter = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, carBodyLen), is883 ? metallicBlueMat : silverMat);
         rainGutter.position.set(rx, 3.55, 0);
-        const sideSill = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, carBodyLen), silverMat);
+        const sideSill = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, carBodyLen), is883 ? metallicBlueMat : silverMat);
         sideSill.position.set(rx, 0.52, 0);
         carGroup.add(rainGutter, sideSill);
       });
@@ -2077,7 +2396,7 @@ class KyushuRailwaySim {
       carGroup.add(roof);
 
       [-4.6, 4.6].forEach((az) => {
-        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.3, 4.1), silverMat);
+        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.3, 4.1), is883 ? metallicBlueMat : silverMat);
         acUnit.position.set(0, 3.83, az);
         const acGrille = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.04, 3.5), underframeMat);
         acGrille.position.set(0, 3.99, az);
@@ -2171,7 +2490,7 @@ class KyushuRailwaySim {
         const lampMat = showTailLight ? tailLightMat : headLightMat;
 
         [-1.44, 1.44].forEach((dx) => {
-          const crewDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.64), darkMaskMat);
+          const crewDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.64), is883 ? metallicBlueMat : darkMaskMat);
           crewDoor.position.set(dx, 1.86, endZ - endSign * 0.56);
           const crewWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.42), glassMat);
           crewWin.position.set(dx, 2.42, endZ - endSign * 0.56);
@@ -2216,7 +2535,7 @@ class KyushuRailwaySim {
           const sonicCore = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.26), redMat);
           sonicCore.position.set(0, 1.56, endZ + endSign * 2.13);
 
-          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.48, 2.36), underframeMat);
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.48, 2.36), metallicBlueMat);
           skirt.position.set(0, 0.46, endZ + endSign * 1.04);
 
           const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.6), underframeMat);
@@ -2233,7 +2552,7 @@ class KyushuRailwaySim {
           fogR.position.set(0.94, 1.14, lightZ + endSign * 0.02);
 
           const glowZ = lightZ + endSign * 0.18;
-          const glowSize = showTailLight ? 1.0 : 1.75;
+          const glowSize = showTailLight ? 1.15 : 2.15;
           addLightGlow(carGroup, -0.94, 1.32, glowZ, glowSize, showTailLight);
           addLightGlow(carGroup, 0.94, 1.32, glowZ, glowSize, showTailLight);
 
@@ -2267,8 +2586,8 @@ class KyushuRailwaySim {
           const podLight = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.2, 0.24), lampMat);
           podLight.position.set(0, 3.8, endZ + endSign * 0.72);
           if (!showTailLight) {
-            addLightGlow(carGroup, -0.36, 3.8, endZ + endSign * 0.88, 1.4, false);
-            addLightGlow(carGroup, 0.36, 3.8, endZ + endSign * 0.88, 1.4, false);
+            addLightGlow(carGroup, -0.36, 3.8, endZ + endSign * 0.88, 1.7, false);
+            addLightGlow(carGroup, 0.36, 3.8, endZ + endSign * 0.88, 1.7, false);
           }
 
           const frontSilverBand = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.3, 2.58), silverMat);
@@ -2290,7 +2609,7 @@ class KyushuRailwaySim {
           hlR.position.set(0.92, 1.3, lightZ);
 
           const glowZ = lightZ + endSign * 0.18;
-          const glowSize = showTailLight ? 1.0 : 1.8;
+          const glowSize = showTailLight ? 1.15 : 2.15;
           addLightGlow(carGroup, -0.92, 1.3, glowZ, glowSize, showTailLight);
           addLightGlow(carGroup, 0.92, 1.3, glowZ, glowSize, showTailLight);
 
@@ -2340,7 +2659,7 @@ class KyushuRailwaySim {
           hlR.position.set(0.96, 1.22, lightZ);
 
           const glowZ = lightZ + endSign * 0.3;
-          const glowSize = showTailLight ? 0.95 : 1.7;
+          const glowSize = showTailLight ? 1.1 : 2.05;
           addLightGlow(carGroup, -0.96, 1.22, glowZ, glowSize, showTailLight);
           addLightGlow(carGroup, 0.96, 1.22, glowZ, glowSize, showTailLight);
 
@@ -2662,10 +2981,10 @@ class KyushuRailwaySim {
     if (this.distance + 860 > this.nextOncomingSpawn) {
       const r = Math.random();
       let trainObj, speedKmh;
-      if (r < 0.38) {
+      if (r < 0.42) {
         trainObj = this.createDetailedTrain('883', 5, false);
         speedKmh = 115 + Math.random() * 15;
-      } else if (r < 0.76) {
+      } else if (r < 0.78) {
         trainObj = this.createDetailedTrain('787', 5, false);
         speedKmh = 115 + Math.random() * 15;
       } else {
@@ -2730,7 +3049,6 @@ class KyushuRailwaySim {
     const ds = (this.speedKmh / 3.6) * dt;
     this.distance += ds;
 
-    // ジョイント音トリガー（25m定尺レール継ぎ目：前軸「タタン」＋後軸「タタン」）
     const jointPhase = (this.distance % 25) / 25;
     if (this.speedKmh > 2.0) {
       if (jointPhase < this.lastJointPhase) {
@@ -2744,7 +3062,6 @@ class KyushuRailwaySim {
     }
     this.lastJointPhase = jointPhase;
 
-    // ポイント通過時の横揺れショックをマイルドに抑制
     const newOff = this.getOwnTrackOffsetX(this.distance);
     const lateralVel = (newOff - prevOff) / Math.max(0.001, dt);
     if (Math.abs(lateralVel) > 0.35 && this.speedKmh > 5) {
@@ -2753,7 +3070,6 @@ class KyushuRailwaySim {
       this.turnoutShock *= Math.pow(0.04, dt);
     }
 
-    // 東芝GTOインバータ・モーター音のリアルタイム更新
     this.soundEngine.update(this.speedKmh, this.notch, this.doorsOpen);
 
     this.extendRoute(this.distance + 3400);
@@ -2789,7 +3105,7 @@ class KyushuRailwaySim {
           banner.textContent = `まもなく ${nextSt.name}駅（ポイント分岐・${nextSt.assignedBansen}停車）`;
         } else {
           banner.className = 'status-banner';
-          banner.textContent = `${nextSt.line} 複線・左側通行走行中`;
+          banner.textContent = `883系ソニック運転中（${nextSt.line}・複線左側通行）`;
         }
       }
     }
@@ -2819,7 +3135,9 @@ class KyushuRailwaySim {
     const lookX = this.getTrackCenterX(lookZ) + lookOff;
     const lookY = this.getTrackY(lookZ) + Math.sin(lookCant) * lookOff;
 
-    const eyeHeights = [2.65, 3.35, 4.4];
+    // モード0：883系運転席アイポイント（左寄り運転席位置）、モード1：前面展望、モード2：屋上カメラ
+    const eyeHeights = [2.42, 2.75, 4.4];
+    const lateralSeatOff = this.cameraMode === 0 ? 0.36 : 0;
     const h = eyeHeights[this.cameraMode];
     const spdRatio = Math.min(1.2, this.speedKmh / 105);
 
@@ -2854,8 +3172,10 @@ class KyushuRailwaySim {
     const totalRoll = cantRad + clackRoll + rattleRoll + centrifugalRoll;
 
     this.camera.up.set(-Math.sin(totalRoll), Math.cos(totalRoll), 0);
-    this.camera.position.set(cx + rattleX, cy + h + clackY + rattleY, z);
-    this.camera.lookAt(lookX + rattleX * 0.25, lookY + h * 0.92 + (clackY + rattleY) * 0.25, lookZ);
+    this.camera.position.set(cx + lateralSeatOff + rattleX, cy + h + clackY + rattleY, z);
+    this.camera.lookAt(lookX + lateralSeatOff * 0.6 + rattleX * 0.25, lookY + h * 0.90 + (clackY + rattleY) * 0.25, lookZ);
+
+    this.updateCab883Instruments();
   }
 
   updateHUD() {
@@ -2987,6 +3307,7 @@ class KyushuRailwaySim {
 
   cycleCamera() {
     this.cameraMode = (this.cameraMode + 1) % 3;
+    this.updateCab883Instruments();
   }
 
   quickPassBoost() {
