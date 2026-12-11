@@ -271,7 +271,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfLowpass = null;
     this.vvvfGain = null;
 
-    // 高速域の「ブーーーン」という重低音うなり＋主電動機回転音
     this.motorOscLowBoom1 = null;
     this.motorOscLowBoom2 = null;
     this.motorOscMid = null;
@@ -286,14 +285,12 @@ class ToshibaGTOSoundEngine {
     this.blowerGain = null;
   }
 
-  // 高域の「ピー」となる鋭い倍音を抑え、中低域に厚みを持たせたソフトPWM波形
   createWarmGTOWave(ctx) {
     const harmonics = 12;
     const real = new Float32Array(harmonics);
     const imag = new Float32Array(harmonics);
     for (let n = 1; n < harmonics; n++) {
       if (n % 2 === 1) {
-        // 高次倍音を急速に減衰させ、電子的なピー音を完全に防止
         imag[n] = (1 / Math.pow(n, 2.2)) * (n === 3 ? 0.45 : 1.0);
       } else {
         imag[n] = 0.14 / Math.pow(n, 2.5);
@@ -369,14 +366,12 @@ class ToshibaGTOSoundEngine {
 
     const warmWave = this.createWarmGTOWave(this.ctx);
 
-    // 1. 「ピー」という機械音を消した温かみのあるGTOインバータ磁励音
     this.vvvfFormant1 = this.ctx.createBiquadFilter();
     this.vvvfFormant1.type = 'peaking';
     this.vvvfFormant1.frequency.value = 340;
     this.vvvfFormant1.Q.value = 1.8;
     this.vvvfFormant1.gain.value = 7.0;
 
-    // 760Hz以上を強めにロールオフし、耳に刺さる電子音（ピー音）を完全に除去
     this.vvvfLowpass = this.ctx.createBiquadFilter();
     this.vvvfLowpass.type = 'lowpass';
     this.vvvfLowpass.frequency.value = 740;
@@ -393,7 +388,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfOscB.type = 'sine';
     this.vvvfOscB.frequency.value = 197.6;
 
-    // 1オクターブ下の太い「ブォー」という基音
     this.vvvfOscSub = this.ctx.createOscillator();
     this.vvvfOscSub.type = 'sine';
     this.vvvfOscSub.frequency.value = 98;
@@ -433,7 +427,6 @@ class ToshibaGTOSoundEngine {
     this.vvvfOscSub.start();
     this.vvvfLfo.start();
 
-    // 2. 高速域で「ブーーーン」と重厚に唸る低音＋主電動機回転音
     this.motorGain = this.ctx.createGain();
     this.motorGain.gain.value = 0.0;
 
@@ -442,22 +435,18 @@ class ToshibaGTOSoundEngine {
     this.motorFilter.frequency.value = 680;
     this.motorFilter.Q.value = 0.9;
 
-    // 高速域の「ブーン」重低音オシレーター1（太い低域基音）
     this.motorOscLowBoom1 = this.ctx.createOscillator();
     this.motorOscLowBoom1.type = 'sine';
     this.motorOscLowBoom1.frequency.value = 68;
 
-    // 高速域の「ブーン」重低音オシレーター2（わずかに周波数をずらし実車のうなりビートを生成）
     this.motorOscLowBoom2 = this.ctx.createOscillator();
     this.motorOscLowBoom2.type = 'sine';
     this.motorOscLowBoom2.frequency.value = 70.4;
 
-    // 中音域の丸みのあるモーター回転音（「フォーーーン」）
     this.motorOscMid = this.ctx.createOscillator();
     this.motorOscMid.type = 'sine';
     this.motorOscMid.frequency.value = 136;
 
-    // 歯車噛み合い倍音（控えめで丸いソフト波形）
     this.motorOscHarm = this.ctx.createOscillator();
     this.motorOscHarm.setPeriodicWave(warmWave);
     this.motorOscHarm.frequency.value = 204;
@@ -490,7 +479,6 @@ class ToshibaGTOSoundEngine {
     this.motorOscMid.start();
     this.motorOscHarm.start();
 
-    // 3. 走行ロードノイズ（重低音寄りの台車転動音）
     const noiseSource = this.ctx.createBufferSource();
     noiseSource.buffer = this.noiseBuffer;
     noiseSource.loop = true;
@@ -508,7 +496,6 @@ class ToshibaGTOSoundEngine {
     this.rollGain.connect(this.reverbSend);
     noiseSource.start();
 
-    // 4. 高速域専用の「ゴォー・ブーン」という重低音共鳴ノイズ（80km/h以上で存在感を増す）
     const windBoomSource = this.ctx.createBufferSource();
     windBoomSource.buffer = this.noiseBuffer;
     windBoomSource.loop = true;
@@ -526,7 +513,6 @@ class ToshibaGTOSoundEngine {
     this.windBoomGain.connect(this.compressor);
     windBoomSource.start(0, 1.2);
 
-    // 5. 停車中の空調・主変換装置ブロワー暗騒音
     const blowerSource = this.ctx.createBufferSource();
     blowerSource.buffer = this.noiseBuffer;
     blowerSource.loop = true;
@@ -593,7 +579,7 @@ class ToshibaGTOSoundEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    const freq = 493.88; // B4
+    const freq = 493.88;
     const osc1 = this.ctx.createOscillator();
     osc1.type = 'sine';
     osc1.frequency.setValueAtTime(freq, now);
@@ -707,7 +693,6 @@ class ToshibaGTOSoundEngine {
         ? (0.45 + (Math.min(7, Math.abs(notch)) / 7) * 0.45)
         : 0;
 
-    // 周波数を全体的に低め・丸めに設定し、「ピー」という電子音を完全排除
     let carrierFreq = 196;
     let vvvfVol = 0;
     let formantFreq = 340;
@@ -750,9 +735,8 @@ class ToshibaGTOSoundEngine {
     this.vvvfFormant1.frequency.setTargetAtTime(formantFreq, now, 0.05);
     this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.052);
 
-    // 高速域で「ブーーーン」と重厚に唸る重低音＋中音回転音
-    const boomFreq = 58 + speedKmh * 0.92; // 100km/hで約150Hzの太い「ブーーーン」重低音
-    const midMotorFreq = 110 + speedKmh * 4.2; // 100km/hで約530Hzの丸い高音回転音（「ピー」にならない帯域）
+    const boomFreq = 58 + speedKmh * 0.92;
+    const midMotorFreq = 110 + speedKmh * 4.2;
     const highSpeedRatio = speedKmh > 35 ? Math.min(1.0, (speedKmh - 35) / 85) : 0;
     const motorVol = speedKmh > 0.5
       ? Math.min(0.62, highSpeedRatio * 0.48 + effort * 0.16)
@@ -764,7 +748,6 @@ class ToshibaGTOSoundEngine {
     this.motorOscHarm.frequency.setTargetAtTime(midMotorFreq * 1.5, now, 0.05);
     this.motorGain.gain.setTargetAtTime(motorVol, now, 0.06);
 
-    // 走行ロードノイズ＆高速域「ブーン」車体低周波共鳴
     const rollVol = speedKmh > 0.5 ? Math.min(0.52, (speedKmh / 120) * 0.48) : 0;
     const rollCutoff = 115 + speedKmh * 4.2;
     this.rollGain.gain.setTargetAtTime(rollVol, now, 0.08);
@@ -1120,14 +1103,16 @@ class KyushuRailwaySim {
     this.convenienceTex = new THREE.CanvasTexture(cvsCanvas);
   }
 
+  // 883系ソニック運転台：計器盤を見やすく大型化し、アナログ針＋デジタル速度＋制限130km/hマーカーを内蔵
   buildCab883Cockpit() {
     this.cab883Group = new THREE.Group();
 
     this.cabGaugeCanvas = document.createElement('canvas');
-    this.cabGaugeCanvas.width = 512;
-    this.cabGaugeCanvas.height = 256;
+    this.cabGaugeCanvas.width = 640;
+    this.cabGaugeCanvas.height = 320;
     this.cabGaugeCtx = this.cabGaugeCanvas.getContext('2d');
     this.cabGaugeTex = new THREE.CanvasTexture(this.cabGaugeCanvas);
+    this.cabGaugeTex.anisotropy = 4;
 
     this.cabMonitorCanvas = document.createElement('canvas');
     this.cabMonitorCanvas.width = 256;
@@ -1165,21 +1150,21 @@ class KyushuRailwaySim {
     sonicAccentBar.position.set(0.08, -0.35, -0.96);
     this.cab883Group.add(sonicAccentBar);
 
-    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.28, 0.34), pillarBlackMat);
-    meterHood.position.set(0.02, -0.31, -0.76);
-    meterHood.rotation.x = 0.38;
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.33, 0.36), pillarBlackMat);
+    meterHood.position.set(0.02, -0.285, -0.75);
+    meterHood.rotation.x = 0.36;
     this.cab883Group.add(meterHood);
 
     const gaugeScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.76, 0.24),
+      new THREE.PlaneGeometry(0.86, 0.29),
       new THREE.MeshBasicMaterial({ map: this.cabGaugeTex })
     );
-    gaugeScreen.position.set(0.02, -0.295, -0.595);
-    gaugeScreen.rotation.x = -0.32;
+    gaugeScreen.position.set(0.02, -0.272, -0.572);
+    gaugeScreen.rotation.x = -0.30;
     this.cab883Group.add(gaugeScreen);
 
     const monFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.08), pillarBlackMat);
-    monFrame.position.set(-0.62, -0.29, -0.72);
+    monFrame.position.set(-0.64, -0.28, -0.71);
     monFrame.rotation.y = 0.22;
     monFrame.rotation.x = -0.22;
     this.cab883Group.add(monFrame);
@@ -1188,21 +1173,21 @@ class KyushuRailwaySim {
       new THREE.PlaneGeometry(0.32, 0.22),
       new THREE.MeshBasicMaterial({ map: this.cabMonitorTex })
     );
-    monScreen.position.set(-0.612, -0.288, -0.678);
+    monScreen.position.set(-0.632, -0.278, -0.668);
     monScreen.rotation.y = 0.22;
     monScreen.rotation.x = -0.22;
     this.cab883Group.add(monScreen);
 
     const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.34), pillarBlackMat);
-    masconBase.position.set(-0.38, -0.36, -0.52);
+    masconBase.position.set(-0.42, -0.36, -0.52);
     this.cab883Group.add(masconBase);
 
     const masconScalePlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), metalChromeMat);
-    masconScalePlate.position.set(-0.25, -0.31, -0.52);
+    masconScalePlate.position.set(-0.29, -0.31, -0.52);
     this.cab883Group.add(masconScalePlate);
 
     this.cabHandlePivot = new THREE.Group();
-    this.cabHandlePivot.position.set(-0.38, -0.33, -0.52);
+    this.cabHandlePivot.position.set(-0.42, -0.33, -0.52);
 
     const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 10), metalChromeMat);
     armL.position.set(-0.08, 0.08, 0);
@@ -1221,19 +1206,19 @@ class KyushuRailwaySim {
     this.cab883Group.add(this.cabHandlePivot);
 
     const rightBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.28), pillarBlackMat);
-    rightBox.position.set(0.56, -0.36, -0.56);
+    rightBox.position.set(0.58, -0.36, -0.56);
     this.cab883Group.add(rightBox);
 
     const ebBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 12), redBtnMat);
-    ebBtn.position.set(0.50, -0.285, -0.54);
+    ebBtn.position.set(0.52, -0.285, -0.54);
     const buzzerBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), yellowBtnMat);
-    buzzerBtn.position.set(0.58, -0.285, -0.54);
+    buzzerBtn.position.set(0.60, -0.285, -0.54);
     const atsConfirmBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), greenLampMat);
-    atsConfirmBtn.position.set(0.65, -0.285, -0.54);
+    atsConfirmBtn.position.set(0.67, -0.285, -0.54);
     this.cab883Group.add(ebBtn, buzzerBtn, atsConfirmBtn);
 
     const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.35, 0.08), pillarBlackMat);
-    centerPillar.position.set(0.34, 0.18, -0.96);
+    centerPillar.position.set(0.38, 0.18, -0.96);
     centerPillar.rotation.x = 0.24;
     this.cab883Group.add(centerPillar);
 
@@ -1283,73 +1268,136 @@ class KyushuRailwaySim {
 
     const ctx = this.cabGaugeCtx;
     if (ctx) {
-      ctx.fillStyle = '#0d131a';
-      ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = '#0b1017';
+      ctx.fillRect(0, 0, 640, 320);
 
-      ctx.fillStyle = '#141e2b';
-      ctx.fillRect(14, 16, 224, 224);
+      // 左側：大型アナログ＆デジタル統合速度計（最大160km/h目盛り・130km/h制限表示）
+      ctx.fillStyle = '#131d29';
+      ctx.fillRect(14, 14, 300, 292);
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 3;
-      ctx.strokeRect(14, 16, 224, 224);
+      ctx.strokeRect(14, 14, 300, 292);
 
       ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 16px sans-serif';
+      ctx.font = 'bold 17px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('SPEED (883 SONIC)', 28, 42);
+      ctx.fillText('SPEEDOMETER', 28, 40);
 
-      const cx = 126, cy = 142, rad = 76;
+      ctx.fillStyle = this.speedKmh > 130 ? '#ef4444' : '#facc15';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('制限 130', 300, 40);
+
+      const cx = 164, cy = 172, rad = 104;
+      const startAng = Math.PI * 0.78;
+      const sweepAng = Math.PI * 1.44;
+      const maxDialKmh = 160;
+
       ctx.beginPath();
-      ctx.arc(cx, cy, rad, Math.PI * 0.78, Math.PI * 2.22);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 10;
+      ctx.arc(cx, cy, rad, startAng, startAng + sweepAng);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 14;
       ctx.stroke();
 
-      const spdRatio = Math.min(1.0, this.speedKmh / 140);
+      const spdRatio = Math.min(1.0, this.speedKmh / maxDialKmh);
       ctx.beginPath();
-      ctx.arc(cx, cy, rad, Math.PI * 0.78, Math.PI * (0.78 + spdRatio * 1.44));
+      ctx.arc(cx, cy, rad, startAng, startAng + spdRatio * sweepAng);
       ctx.strokeStyle = this.speedKmh > 130 ? '#ef4444' : '#38bdf8';
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 14;
       ctx.stroke();
 
+      const limStart = startAng + (130 / maxDialKmh) * sweepAng;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad + 10, limStart, startAng + sweepAng);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      for (let v = 0; v <= maxDialKmh; v += 10) {
+        const ang = startAng + (v / maxDialKmh) * sweepAng;
+        const isMajor = (v % 20 === 0);
+        const rIn = isMajor ? rad - 16 : rad - 10;
+        const rOut = rad + 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+        ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+        ctx.strokeStyle = v >= 130 ? '#f87171' : '#cbd5e1';
+        ctx.lineWidth = isMajor ? 2.5 : 1.5;
+        ctx.stroke();
+
+        if (isMajor) {
+          const rTxt = rad - 30;
+          ctx.fillStyle = v >= 130 ? '#fca5a5' : '#e2e8f0';
+          ctx.font = 'bold 14px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${v}`, cx + Math.cos(ang) * rTxt, cy + Math.sin(ang) * rTxt);
+        }
+      }
+      ctx.textBaseline = 'alphabetic';
+
+      const needleAng = startAng + spdRatio * sweepAng;
+      ctx.beginPath();
+      ctx.moveTo(cx - Math.cos(needleAng) * 18, cy - Math.sin(needleAng) * 18);
+      ctx.lineTo(cx + Math.cos(needleAng) * (rad - 6), cy + Math.sin(needleAng) * (rad - 6));
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 48px monospace';
+      ctx.fill();
+
+      ctx.fillStyle = '#090d14';
+      ctx.fillRect(cx - 56, cy + 32, 112, 54);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 56, cy + 32, 112, 54);
+
+      ctx.fillStyle = this.speedKmh > 130 ? '#f87171' : '#ffffff';
+      ctx.font = 'bold 38px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`${Math.round(this.speedKmh)}`, cx, cy + 14);
+      ctx.fillText(`${Math.round(this.speedKmh)}`, cx, cy + 68);
       ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText('km/h', cx, cy + 36);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('km/h', cx, cy + 82);
 
-      ctx.fillStyle = '#141e2b';
-      ctx.fillRect(252, 16, 120, 224);
+      // 中央：MR / BC 圧力計
+      ctx.fillStyle = '#131d29';
+      ctx.fillRect(328, 14, 148, 292);
       ctx.strokeStyle = '#334155';
-      ctx.strokeRect(252, 16, 120, 224);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(328, 14, 148, 292);
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText('MR / BC kPa', 312, 38);
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('MR / BC kPa', 402, 42);
 
       ctx.beginPath();
-      ctx.arc(312, 86, 34, 0, Math.PI * 2);
+      ctx.arc(402, 108, 44, 0, Math.PI * 2);
       ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(312, 86);
-      ctx.lineTo(312 + Math.cos(-0.4) * 28, 86 + Math.sin(-0.4) * 28);
+      ctx.moveTo(402, 108);
+      ctx.lineTo(402 + Math.cos(-0.4) * 36, 108 + Math.sin(-0.4) * 36);
       ctx.strokeStyle = '#f8fafc';
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(312, 178, 34, 0, Math.PI * 2);
+      ctx.arc(402, 224, 44, 0, Math.PI * 2);
       ctx.strokeStyle = '#475569';
       ctx.stroke();
       const bcAng = Math.PI * 0.75 + (this.notch < 0 ? (Math.abs(this.notch) / 8) * 1.4 : 0);
       ctx.beginPath();
-      ctx.moveTo(312, 178);
-      ctx.lineTo(312 + Math.cos(bcAng) * 28, 178 + Math.sin(bcAng) * 28);
+      ctx.moveTo(402, 224);
+      ctx.lineTo(402 + Math.cos(bcAng) * 36, 224 + Math.sin(bcAng) * 36);
       ctx.strokeStyle = '#f97316';
       ctx.stroke();
 
+      // 右側：状態表示灯
       const lamps = [
         { label: '戸閉', active: !this.doorsOpen, onColor: '#22c55e' },
         { label: 'ATS-SK', active: true, onColor: '#22c55e' },
@@ -1358,13 +1406,13 @@ class KyushuRailwaySim {
         { label: '回生', active: this.notch < 0 && this.speedKmh > 6, onColor: '#38bdf8' }
       ];
       lamps.forEach((lp, idx) => {
-        const ly = 20 + idx * 44;
+        const ly = 18 + idx * 57;
         ctx.fillStyle = lp.active ? lp.onColor : '#1e293b';
-        ctx.fillRect(386, ly, 112, 34);
+        ctx.fillRect(490, ly, 136, 46);
         ctx.fillStyle = lp.active ? '#090d12' : '#64748b';
-        ctx.font = 'bold 17px "Hiragino Kaku Gothic ProN", sans-serif';
+        ctx.font = 'bold 20px "Hiragino Kaku Gothic ProN", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(lp.label, 442, ly + 23);
+        ctx.fillText(lp.label, 558, ly + 30);
       });
 
       this.cabGaugeTex.needsUpdate = true;
@@ -1441,9 +1489,7 @@ class KyushuRailwaySim {
     return { curvature, radius, cantRad, cantDeg };
   }
 
-  // 急勾配をなくし、特に主要駅（ターミナル駅）の前後480m区間は完全に平坦（勾配0‰）にする線路プロファイル
   getTrackY(z) {
-    // ゆるやかな長周期の起伏のみ（最大でも±9‰前後の穏やかな勾配）
     let baseH =
       Math.sin(z * 0.00065) * 6.5 +
       Math.cos(z * 0.00028) * 7.5 +
@@ -1454,22 +1500,18 @@ class KyushuRailwaySim {
       const dz = Math.abs(z - st.z);
 
       if (st.isTerminal) {
-        // 主要駅（博多・南福岡・鳥栖・久留米・大牟田・熊本・八代・川内・鹿児島中央・大分・別府・小倉・黒崎・折尾・香椎など）
-        // 駅中心から前後480mは完全に平坦な高架レベル（34.0m）に固定し、アプローチ部も滑らかに接続
         const flatHalf = 480;
         const rampLen = 420;
         if (dz < flatHalf + rampLen) {
           let w = 1.0;
           if (dz > flatHalf) {
             const t = (dz - flatHalf) / rampLen;
-            // S字スムースステップで勾配変化も完全に滑らかにする
             w = 1.0 - (t * t * (3 - 2 * t));
           }
           const terminalLevel = 34.0;
           baseH = baseH * (1 - w) + terminalLevel * w;
         }
       } else {
-        // 一般駅もホーム前後220m区間は勾配を極小化（ほぼ水平）
         const flatHalf = 220;
         const rampLen = 240;
         if (dz < flatHalf + rampLen) {
@@ -3217,11 +3259,6 @@ class KyushuRailwaySim {
     const zone = this.getSceneryZoneAt(this.distance);
     const sceneryEl = document.getElementById('scenery-badge');
     if (sceneryEl) sceneryEl.textContent = `沿線：${zone.name}`;
-
-    const spd = Math.round(this.speedKmh);
-    document.getElementById('speed-val').textContent = spd;
-    const lim = document.getElementById('limit-badge');
-    lim.className = 'limit-badge' + (spd > 130 ? ' over' : '');
 
     const alt = Math.round(this.getTrackY(this.distance));
     document.getElementById('odo-val').textContent = `${(this.distance / 1000).toFixed(1)} km / ${alt}m`;
