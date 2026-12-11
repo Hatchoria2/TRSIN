@@ -235,13 +235,14 @@ const KYUSHU_LOOP_STATIONS = [
   { name: "吉塚", kana: "よしづか", line: "鹿児島本線", expressStop: true }
 ];
 
+// 大きい駅（ターミナル）の2・3番線ホームを広く取るための線路配置（島式ホーム幅4.2m確保）
 const TRACK_X = {
-  DOWN_OUTER:  11.4,
-  DOWN_SIDING:  5.8,
-  DOWN_MAIN:    1.9,
-  UP_MAIN:     -1.9,
-  UP_SIDING:   -5.8,
-  UP_OUTER:   -11.4
+  DOWN_OUTER:  13.2, // 大きい駅 1番線（外側単式ホーム側）
+  DOWN_SIDING:  6.6, // 大きい駅 2番線 / 小さい駅 1番線（待避線）
+  DOWN_MAIN:    1.9, // 大きい駅 3番線 / 小さい駅 2番線（下り本線）
+  UP_MAIN:     -1.9, // 上り本線
+  UP_SIDING:   -6.6, // 上り待避線
+  UP_OUTER:   -13.2  // 大きい駅 上り外側線
 };
 
 const SCENERY_ZONES = [
@@ -251,7 +252,6 @@ const SCENERY_ZONES = [
   { name: "海岸・オーシャン", sky: 0x70c5f8, fog: 0x9ad8fc, ground: 0x3b7a9e }
 ];
 
-// 「ピー」という電子音を排除し、温かみのある磁励音＋高速域「ブーン」重低音うなりを追加したサウンドエンジン
 class ToshibaGTOSoundEngine {
   constructor() {
     this.ctx = null;
@@ -843,6 +843,7 @@ class KyushuRailwaySim {
   }
 
   initTextures() {
+    // バラスト（砕石）テクスチャ
     const bCanvas = document.createElement('canvas');
     bCanvas.width = 512; bCanvas.height = 512;
     const bCtx = bCanvas.getContext('2d');
@@ -908,6 +909,24 @@ class KyushuRailwaySim {
     this.ballastTex.wrapT = THREE.RepeatWrapping;
     this.ballastTex.anisotropy = 8;
 
+    // アスファルト舗装テクスチャ（ホーム床用）
+    const aCanvas = document.createElement('canvas');
+    aCanvas.width = 256; aCanvas.height = 256;
+    const aCtx = aCanvas.getContext('2d');
+    aCtx.fillStyle = '#383d45';
+    aCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4800; i++) {
+      const ax = rand() * 256;
+      const ay = rand() * 256;
+      const lum = 44 + Math.floor(rand() * 34);
+      aCtx.fillStyle = `rgb(${lum}, ${lum + 3}, ${lum + 7})`;
+      aCtx.fillRect(ax, ay, 2, 2);
+    }
+    this.asphaltTex = new THREE.CanvasTexture(aCanvas);
+    this.asphaltTex.wrapS = THREE.RepeatWrapping;
+    this.asphaltTex.wrapT = THREE.RepeatWrapping;
+    this.asphaltTex.anisotropy = 4;
+
     const sCanvas = document.createElement('canvas');
     sCanvas.width = 256; sCanvas.height = 64;
     const sCtx = sCanvas.getContext('2d');
@@ -967,6 +986,66 @@ class KyushuRailwaySim {
       wCtx.fillRect(wx + ww * 0.5 - 1, 46, 2, 76);
     });
     this.side813Tex = new THREE.CanvasTexture(wCanvas);
+
+    // 811系側面テクスチャ（ステンレス車体＋JR九州ブルー＆レッド帯＋3ドア）
+    const c811Canvas = document.createElement('canvas');
+    c811Canvas.width = 1024; c811Canvas.height = 256;
+    const c811 = c811Canvas.getContext('2d');
+    const grad811 = c811.createLinearGradient(0, 0, 0, 256);
+    grad811.addColorStop(0, '#eef2f6');
+    grad811.addColorStop(0.45, '#d5dde5');
+    grad811.addColorStop(0.52, '#ffffff');
+    grad811.addColorStop(1, '#bcc6d2');
+    c811.fillStyle = grad811;
+    c811.fillRect(0, 0, 1024, 256);
+    // ステンレスコルゲートビード
+    c811.fillStyle = '#9aa6b4';
+    for (let y = 18; y < 238; y += 8) c811.fillRect(0, y, 1024, 2.5);
+    // JR九州コーポレート帯（上段：青 / 下段：赤）
+    c811.fillStyle = '#0066cc';
+    c811.fillRect(0, 138, 1024, 15);
+    c811.fillStyle = '#ffffff';
+    c811.fillRect(0, 153, 1024, 3);
+    c811.fillStyle = '#d32f2f';
+    c811.fillRect(0, 156, 1024, 15);
+    // 形式表記・JRロゴプレート
+    c811.fillStyle = '#0066cc';
+    c811.fillRect(306, 184, 72, 22);
+    c811.fillStyle = '#ffffff';
+    c811.font = 'bold 11px sans-serif';
+    c811.fillText('クハ811', 313, 199);
+
+    // 3ドア（両開きステンレス扉＋青赤帯連続）
+    [130, 470, 810].forEach((dx) => {
+      c811.fillStyle = '#cbd5e1';
+      c811.fillRect(dx, 32, 84, 218);
+      c811.fillStyle = '#0066cc';
+      c811.fillRect(dx, 138, 84, 15);
+      c811.fillStyle = '#d32f2f';
+      c811.fillRect(dx, 156, 84, 15);
+      c811.fillStyle = '#1e293b';
+      c811.fillRect(dx + 41, 32, 2, 218);
+      c811.fillStyle = '#0f172a';
+      c811.fillRect(dx + 10, 46, 26, 74);
+      c811.fillRect(dx + 48, 46, 26, 74);
+      c811.fillStyle = '#bae6fd';
+      c811.fillRect(dx + 12, 48, 22, 8);
+      c811.fillRect(dx + 50, 48, 22, 8);
+    });
+    // 客室窓（二段上昇式サッシ表現）
+    [28, 232, 348, 572, 688, 912].forEach((wx) => {
+      const ww = (wx === 28 || wx === 912) ? 84 : 102;
+      c811.fillStyle = '#475569';
+      c811.fillRect(wx - 3, 43, ww + 6, 82);
+      c811.fillStyle = '#131e2c';
+      c811.fillRect(wx, 46, ww, 76);
+      c811.fillStyle = 'rgba(186, 230, 253, 0.28)';
+      c811.fillRect(wx + 4, 50, ww - 8, 16);
+      c811.fillStyle = '#94a3b8';
+      c811.fillRect(wx, 83, ww, 2);
+      c811.fillRect(wx + ww * 0.5 - 1, 46, 2, 76);
+    });
+    this.side811Tex = new THREE.CanvasTexture(c811Canvas);
 
     // 883系ソニック側面テクスチャ
     const s883Canvas = document.createElement('canvas');
@@ -1103,7 +1182,7 @@ class KyushuRailwaySim {
     this.convenienceTex = new THREE.CanvasTexture(cvsCanvas);
   }
 
-  // 883系ソニック運転台：計器盤を見やすく大型化し、アナログ針＋デジタル速度＋制限130km/hマーカーを内蔵
+  // 883系ソニック運転台（メーター上の黒いワイパー干渉線を解消）
   buildCab883Cockpit() {
     this.cab883Group = new THREE.Group();
 
@@ -1239,9 +1318,10 @@ class KyushuRailwaySim {
     sunVisor.rotation.x = 0.18;
     this.cab883Group.add(sunVisor);
 
-    const wiperArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.016, 0.016), pillarBlackMat);
-    wiperArm.position.set(0.02, -0.22, -0.97);
-    wiperArm.rotation.z = 0.12;
+    // ワイパーは計器盤と重ならないフロントガラス右下端に格納配置
+    const wiperArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.014, 0.014), pillarBlackMat);
+    wiperArm.position.set(0.24, -0.32, -0.98);
+    wiperArm.rotation.z = 0.06;
     this.cab883Group.add(wiperArm);
 
     this.camera.add(this.cab883Group);
@@ -1271,7 +1351,7 @@ class KyushuRailwaySim {
       ctx.fillStyle = '#0b1017';
       ctx.fillRect(0, 0, 640, 320);
 
-      // 左側：大型アナログ＆デジタル統合速度計（最大160km/h目盛り・130km/h制限表示）
+      // 左側：大型アナログ＆デジタル統合速度計
       ctx.fillStyle = '#131d29';
       ctx.fillRect(14, 14, 300, 292);
       ctx.strokeStyle = '#334155';
@@ -1635,7 +1715,8 @@ class KyushuRailwaySim {
 
   buildTrackRibbons() {
     this.groundMat = new THREE.MeshBasicMaterial({ color: 0x526456 });
-    this.groundRibbon = this.createRibbonMesh(this.groundMat, 0);
+    this.
+      groundRibbon = this.createRibbonMesh(this.groundMat, 0);
 
     const ballastTopMat = new THREE.MeshBasicMaterial({ map: this.ballastTex });
     const ballastSlopeMat = new THREE.MeshBasicMaterial({ map: this.ballastTex, color: 0xaeb2b8 });
@@ -1744,6 +1825,7 @@ class KyushuRailwaySim {
     }
   }
 
+  // 大きい駅は1・2・3番線、小さい駅は1・2番線のみに完全統一
   assignRandomTrackForStation(stObj) {
     if (stObj.seq === 0) {
       const choices = [
@@ -1950,23 +2032,32 @@ class KyushuRailwaySim {
     const segs = 36;
     const geo = new THREE.BufferGeometry();
     const positions = [];
+    const uvs = [];
     const indices = [];
 
     const xInner = offsetFromCenter - width / 2;
     const xOuter = offsetFromCenter + width / 2;
 
     for (let i = 0; i <= segs; i++) {
-      const z = stZ - halfLen + (i / segs) * (halfLen * 2);
+      const frac = i / segs;
+      const z = stZ - halfLen + frac * (halfLen * 2);
       const cx = this.getTrackCenterX(z);
       const cy = this.getTrackY(z);
       const { cantRad } = this.getCurveAndCantInfo(z);
       const yOff = Math.sin(cantRad) * offsetFromCenter;
+      const vCoord = frac * (halfLen * 0.45);
 
       positions.push(
         cx + xInner, cy + yOff - 0.1, z,
         cx + xInner, cy + yOff + height, z,
         cx + xOuter, cy + yOff + height, z,
         cx + xOuter, cy + yOff - 0.1, z
+      );
+      uvs.push(
+        0, vCoord,
+        0, vCoord,
+        width * 0.5, vCoord,
+        width * 0.5, vCoord
       );
     }
 
@@ -1979,6 +2070,7 @@ class KyushuRailwaySim {
     }
 
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     material.side = THREE.DoubleSide;
@@ -2080,15 +2172,15 @@ class KyushuRailwaySim {
       const shopMat = new THREE.MeshBasicMaterial({ map: this.convenienceTex });
       const wallMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
 
-      const storeBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 11.0), wallMat);
+      const storeBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.6, 11.0), wallMat);
       storeBody.position.y = 1.3;
 
       const frontSignL = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 2.55), shopMat);
-      frontSignL.position.set(0.92, 1.3, 0);
+      frontSignL.position.set(1.07, 1.3, 0);
       frontSignL.rotation.y = Math.PI / 2;
 
       const frontSignR = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 2.55), shopMat);
-      frontSignR.position.set(-0.92, 1.3, 0);
+      frontSignR.position.set(-1.07, 1.3, 0);
       frontSignR.rotation.y = -Math.PI / 2;
 
       shopGrp.add(storeBody, frontSignL, frontSignR);
@@ -2101,9 +2193,9 @@ class KyushuRailwaySim {
       const vcy = this.getTrackY(vz);
       const vyaw = Math.atan2(this.getTrackCenterX(vz + 1) - vcx, 1);
       const vendGrp = new THREE.Group();
-      const vm1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 1.1), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+      const vm1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 1.1), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
       vm1.position.set(0, 0.92, -0.65);
-      const vm2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 1.1), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
+      const vm2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 1.1), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
       vm2.position.set(0, 0.92, 0.65);
       vendGrp.add(vm1, vm2);
       vendGrp.position.set(vcx + platCenterX, vcy + 1.12, vz);
@@ -2137,9 +2229,9 @@ class KyushuRailwaySim {
     });
 
     const mainBldg = new THREE.Mesh(new THREE.BoxGeometry(14, 30, 108), glassWallMat);
-    mainBldg.position.set(23.5, 3.0, 0);
+    mainBldg.position.set(25.5, 3.0, 0);
     const roofParapet = new THREE.Mesh(new THREE.BoxGeometry(14.6, 1.2, 108.6), concreteMat);
-    roofParapet.position.set(23.5, 18.2, 0);
+    roofParapet.position.set(25.5, 18.2, 0);
     buildingGroup.add(mainBldg, roofParapet);
 
     const signTex = this.createTerminalFacadeTexture(st);
@@ -2147,31 +2239,31 @@ class KyushuRailwaySim {
       new THREE.PlaneGeometry(19, 4.8),
       new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
     );
-    facadeBoard.position.set(16.4, 14.2, 0);
+    facadeBoard.position.set(18.4, 14.2, 0);
     facadeBoard.rotation.y = -Math.PI / 2;
     buildingGroup.add(facadeBoard);
 
     const subBldg = new THREE.Mesh(new THREE.BoxGeometry(12, 26, 92), glassWallMat);
-    subBldg.position.set(-22.5, 1.0, 0);
+    subBldg.position.set(-24.5, 1.0, 0);
     buildingGroup.add(subBldg);
 
-    const concourse = new THREE.Mesh(new THREE.BoxGeometry(32, 4.5, 24), glassWallMat);
+    const concourse = new THREE.Mesh(new THREE.BoxGeometry(36, 4.5, 24), glassWallMat);
     concourse.position.set(0, 8.4, -14);
-    const concourseFloor = new THREE.Mesh(new THREE.BoxGeometry(32.4, 0.6, 24.4), concreteMat);
+    const concourseFloor = new THREE.Mesh(new THREE.BoxGeometry(36.4, 0.6, 24.4), concreteMat);
     concourseFloor.position.set(0, 6.0, -14);
     buildingGroup.add(concourse, concourseFloor);
 
-    const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(29.5, 0.35, 156), glassCanopyMat);
+    const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(34.0, 0.35, 156), glassCanopyMat);
     shedRoof.position.set(0, 10.0, 0);
     buildingGroup.add(shedRoof);
 
     for (let tz = -70; tz <= 70; tz += 20) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(29.6, 0.45, 0.45), steelTrussMat);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(34.2, 0.45, 0.45), steelTrussMat);
       beam.position.set(0, 9.75, tz);
       const colL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.8, 0.45), steelTrussMat);
-      colL.position.set(14.4, 4.9, tz);
+      colL.position.set(16.6, 4.9, tz);
       const colR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.8, 0.45), steelTrussMat);
-      colR.position.set(-14.4, 4.9, tz);
+      colR.position.set(-16.6, 4.9, tz);
       buildingGroup.add(beam, colL, colR);
     }
 
@@ -2181,29 +2273,36 @@ class KyushuRailwaySim {
   buildStation3D(st) {
     const group = new THREE.Group();
 
-    const platMat = new THREE.MeshLambertMaterial({ color: 0x9aa5b1 });
+    // ホーム床材をリアルなアスファルト舗装色に設定
+    const platMat = new THREE.MeshLambertMaterial({ map: this.asphaltTex, color: 0x707782 });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xffd600 });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x455a64 });
     const halfPlat = st.isTerminal ? 136 : 84;
 
     if (st.isTerminal) {
+      // 1番線外側単式ホーム(x=16.4, 幅3.4m) / 2・3番線島式ホーム(x=9.9, 幅3.8m) / 上り側も同様
       group.add(
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 14.4, 2.8, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 13.15, 0.16, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 8.6, 2.6, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 9.75, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 7.45, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 3.85, 1.05, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -3.85, 1.05, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -8.6, 2.6, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -7.45, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -9.75, 0.14, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -14.4, 2.8, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -13.15, 0.16, 1.14, yellowLineMat)
+        // 1番線単式ホーム（X: 14.7〜18.1）
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 16.4, 3.4, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 14.95, 0.18, 1.14, yellowLineMat),
+        // 2・3番線 広幅島式ホーム（X: 8.0〜11.8, 幅3.8m）
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 9.9, 3.8, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 11.55, 0.16, 1.14, yellowLineMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 8.25, 0.16, 1.14, yellowLineMat),
+        // 3番線（X=1.9）と上り本線（X=-1.9）の間の設備帯
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 4.25, 1.1, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -4.25, 1.1, 1.12, platMat),
+        // 上り島式ホーム（X: -11.8〜-8.0, 幅3.8m）
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -9.9, 3.8, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -8.25, 0.16, 1.14, yellowLineMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -11.55, 0.16, 1.14, yellowLineMat),
+        // 上り外側単式ホーム（X: -18.1〜-14.7）
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -16.4, 3.4, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -14.95, 0.18, 1.14, yellowLineMat)
       );
 
-      this.buildPlatformAmenities(st, group, 8.6, true);
-      this.buildPlatformAmenities(st, group, -8.6, true);
+      this.buildPlatformAmenities(st, group, 9.9, true);
+      this.buildPlatformAmenities(st, group, -9.9, true);
 
       group.add(
         this.buildTurnoutPoint3D(st.z - 225, TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, true),
@@ -2216,14 +2315,15 @@ class KyushuRailwaySim {
 
       this.buildTerminalStationBuilding(st, group);
     } else {
+      // 小さい駅（1番線＝待避線 X=6.6、2番線＝本線 X=1.9）：相対式アスファルトホーム
       group.add(
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 8.8, 3.0, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, 7.45, 0.18, 1.14, yellowLineMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -8.8, 3.0, 1.12, platMat),
-        this.buildCurvedPlatformStrip(st.z, halfPlat, -7.45, 0.18, 1.14, yellowLineMat)
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 9.7, 3.2, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, 8.25, 0.18, 1.14, yellowLineMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -9.7, 3.2, 1.12, platMat),
+        this.buildCurvedPlatformStrip(st.z, halfPlat, -8.25, 0.18, 1.14, yellowLineMat)
       );
 
-      this.buildPlatformAmenities(st, group, 8.8, false);
+      this.buildPlatformAmenities(st, group, 9.7, false);
 
       group.add(
         this.buildTurnoutPoint3D(st.z - 172, TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, true),
@@ -2238,8 +2338,8 @@ class KyushuRailwaySim {
         const cy = this.getTrackY(zPos);
         const yaw = Math.atan2(this.getTrackCenterX(zPos + 1) - cx, 1);
 
-        [8.8, -8.8].forEach((sideX) => {
-          const roofSeg = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 14.2), roofMat);
+        [9.7, -9.7].forEach((sideX) => {
+          const roofSeg = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 14.2), roofMat);
           roofSeg.position.set(cx + sideX, cy + 4.35, zPos);
           roofSeg.rotation.y = yaw;
 
@@ -2253,7 +2353,7 @@ class KyushuRailwaySim {
     const signTex = this.createJRKyushuSignTexture(st);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const postMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-    const signX = st.isTerminal ? 8.6 : 8.3;
+    const signX = st.isTerminal ? 9.9 : 9.3;
 
     [-34, 34].forEach((zOff) => {
       const sz = st.z + zOff;
@@ -2284,7 +2384,7 @@ class KyushuRailwaySim {
 
     if (st.isTerminal) {
       const candidateLanes = [
-        { offset: TRACK_X.DOWN_OUTER, series: '813', cars: 3 },
+        { offset: TRACK_X.DOWN_OUTER, series: '811', cars: 4 },
         { offset: TRACK_X.DOWN_SIDING, series: '883', cars: 5 },
         { offset: TRACK_X.UP_SIDING, series: '787', cars: 5 }
       ];
@@ -2298,7 +2398,9 @@ class KyushuRailwaySim {
         }
       });
     } else if (st.hasLocalWaiting && Math.abs(st.assignedTrackOffset - TRACK_X.DOWN_SIDING) > 0.5) {
-      const trainObj = this.createDetailedTrain('813', 3, true);
+      const waitingSeries = (st.seq % 4 === 1) ? '811' : '813';
+      const waitingCars = waitingSeries === '811' ? 4 : 3;
+      const trainObj = this.createDetailedTrain(waitingSeries, waitingCars, true);
       this.placeArticulatedTrainOnTrack(trainObj, st.z + 10, TRACK_X.DOWN_SIDING, true);
       trainObj.root.visible = !this.isStoppingStation(st);
       group.add(trainObj.root);
@@ -2309,12 +2411,14 @@ class KyushuRailwaySim {
     this.stationMeshes.set(st.seq, group);
   }
 
+  // 883系・787系・813系に加え、811系（白青赤帯・貫通幌・床下機器・パンタ・前照灯光芒）を高精細に再現
   createDetailedTrain(series, numCars, isDownDirection = false) {
     const root = new THREE.Group();
     const cars = [];
 
     const is883 = (series === '883');
     const is787 = (series === '787');
+    const is811 = (series === '811');
     const is813 = (series === '813');
 
     const bodyMat = is883
@@ -2339,16 +2443,27 @@ class KyushuRailwaySim {
             clearcoat: 0.9,
             clearcoatRoughness: 0.1
           })
-        : new THREE.MeshPhysicalMaterial({
-            map: this.side813Tex,
-            color: 0xf8fafc,
-            emissive: 0x1e293b,
-            emissiveIntensity: 0.22,
-            metalness: 0.5,
-            roughness: 0.18,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.09
-          });
+        : is811
+          ? new THREE.MeshPhysicalMaterial({
+              map: this.side811Tex,
+              color: 0xf8fafc,
+              emissive: 0x0f2544,
+              emissiveIntensity: 0.24,
+              metalness: 0.54,
+              roughness: 0.16,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.08
+            })
+          : new THREE.MeshPhysicalMaterial({
+              map: this.side813Tex,
+              color: 0xf8fafc,
+              emissive: 0x1e293b,
+              emissiveIntensity: 0.22,
+              metalness: 0.5,
+              roughness: 0.18,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.09
+            });
 
     const metallicBlueMat = new THREE.MeshPhysicalMaterial({
       color: 0x0066ee,
@@ -2358,6 +2473,15 @@ class KyushuRailwaySim {
       roughness: 0.14,
       clearcoat: 1.0,
       clearcoatRoughness: 0.07
+    });
+    const white811Mat = new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.2,
+      metalness: 0.32,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08
     });
     const charcoal787Mat = new THREE.MeshPhysicalMaterial({
       color: 0x4b5563,
@@ -2428,8 +2552,8 @@ class KyushuRailwaySim {
     const gangwayMat = new THREE.MeshLambertMaterial({ color: 0x161b22 });
     const wiperMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
 
-    const carPitch = is813 ? 20.3 : 20.8;
-    const carBodyLen = is813 ? 19.5 : 20.0;
+    const carPitch = (is813 || is811) ? 20.3 : 20.8;
+    const carBodyLen = (is813 || is811) ? 19.5 : 20.0;
 
     for (let i = 0; i < numCars; i++) {
       const carGroup = new THREE.Group();
@@ -2545,7 +2669,10 @@ class KyushuRailwaySim {
         const lampMat = showTailLight ? tailLightMat : headLightMat;
 
         [-1.44, 1.44].forEach((dx) => {
-          const crewDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.64), is883 ? metallicBlueMat : darkMaskMat);
+          const crewDoor = new THREE.Mesh(
+            new THREE.BoxGeometry(0.04, 2.0, 0.64),
+            is883 ? metallicBlueMat : is811 ? white811Mat : darkMaskMat
+          );
           crewDoor.position.set(dx, 1.86, endZ - endSign * 0.56);
           const crewWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.42), glassMat);
           crewWin.position.set(dx, 2.42, endZ - endSign * 0.56);
@@ -2672,7 +2799,76 @@ class KyushuRailwaySim {
             slantNose, cabMask, cabGlass, roofPod, podLight,
             frontSilverBand, tsubameEmblem, skirt, coupler, hlL, hlR
           );
+        } else if (is811) {
+          // 811系：白FRP先頭マスク＋青赤2色帯＋黒縁貫通幌＋種別/行先幕＋下部大型スカート＋前照灯光芒
+          const whiteFace = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.18, 0.52), white811Mat);
+          whiteFace.position.set(0, 2.02, endZ + endSign * 0.20);
+
+          // 前面 青＆赤のJR九州コーポレート帯
+          const frontBlueBand = new THREE.Mesh(new THREE.BoxGeometry(2.90, 0.20, 0.54), metallicBlueMat);
+          frontBlueBand.position.set(0, 1.54, endZ + endSign * 0.21);
+          const frontRedBand = new THREE.Mesh(new THREE.BoxGeometry(2.90, 0.20, 0.54), redMat);
+          frontRedBand.position.set(0, 1.32, endZ + endSign * 0.21);
+
+          // 811系特徴の大型貫通幌枠＋貫通扉窓
+          const gangwayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.58, 0.62), gangwayMat);
+          gangwayFrame.position.set(0, 1.88, endZ + endSign * 0.25);
+          const gangwayDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.48, 0.64), white811Mat);
+          gangwayDoor.position.set(0, 1.88, endZ + endSign * 0.26);
+          const gangwayWindow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.88, 0.66), glassMat);
+          gangwayWindow.position.set(0, 2.48, endZ + endSign * 0.27);
+
+          // ブラックマスク運転台窓（左右パノラマ風）
+          const upperMask = new THREE.Mesh(new THREE.BoxGeometry(2.78, 1.18, 0.58), darkMaskMat);
+          upperMask.position.set(0, 2.54, endZ + endSign * 0.23);
+          const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.90, 0.60), glassMat);
+          windshield.position.set(0, 2.48, endZ + endSign * 0.24);
+
+          [-0.82, 0.82].forEach((wx) => {
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.52, 0.04), wiperMat);
+            wiper.position.set(wx, 2.32, endZ + endSign * 0.56);
+            wiper.rotation.z = 0.24;
+            carGroup.add(wiper);
+          });
+
+          // 上部 種別幕（青/赤）＆行先表示幕
+          const typeSign = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.62), metallicBlueMat);
+          typeSign.position.set(-0.84, 3.24, endZ + endSign * 0.24);
+          const destSign = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.24, 0.62), ledDestMat);
+          destSign.position.set(0.78, 3.24, endZ + endSign * 0.24);
+
+          // 811系大型白グレー強化スカート＆密着連結器
+          const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.54, 0.68), silverMat);
+          skirt.position.set(0, 0.46, endZ + endSign * 0.30);
+
+          const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.78), underframeMat);
+          coupler.position.set(0, 0.84, endZ + endSign * 0.48);
+
+          // 前照灯・尾灯ユニット＋光芒スプライト
+          const lightCaseL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.62), darkMaskMat);
+          lightCaseL.position.set(-0.96, 1.12, endZ + endSign * 0.25);
+          const lightCaseR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.62), darkMaskMat);
+          lightCaseR.position.set(0.96, 1.12, endZ + endSign * 0.25);
+
+          const lightZ = endZ + endSign * 0.34;
+          const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.15, 0.64), lampMat);
+          hlL.position.set(-0.96, 1.12, lightZ);
+          const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.15, 0.64), lampMat);
+          hlR.position.set(0.96, 1.12, lightZ);
+
+          const glowZ = lightZ + endSign * 0.36;
+          const glowSize = showTailLight ? 1.15 : 2.15;
+          addLightGlow(carGroup, -0.96, 1.12, glowZ, glowSize, showTailLight);
+          addLightGlow(carGroup, 0.96, 1.12, glowZ, glowSize, showTailLight);
+
+          carGroup.add(
+            whiteFace, frontBlueBand, frontRedBand,
+            gangwayFrame, gangwayDoor, gangwayWindow,
+            upperMask, windshield, typeSign, destSign,
+            skirt, coupler, lightCaseL, lightCaseR, hlL, hlR
+          );
         } else {
+          // 813系
           const redFace = new THREE.Mesh(new THREE.BoxGeometry(2.88, 3.18, 0.38), redMat);
           redFace.position.set(0, 2.02, endZ + endSign * 0.14);
 
@@ -2809,7 +3005,7 @@ class KyushuRailwaySim {
 
       setStrip(this.groundRibbon, i, cx - 280, groundY, z, cx + 280, groundY, 28, 0.05);
 
-      const shoulderOffset = 3.9 + spread * (isTerm ? 9.5 : 3.5);
+      const shoulderOffset = 3.9 + spread * (isTerm ? 11.4 : 4.3);
       const leftShoulder = cx + shoulderOffset;
       const rightShoulder = cx - shoulderOffset;
 
@@ -2817,7 +3013,7 @@ class KyushuRailwaySim {
         this.ballastTopMain, i,
         leftShoulder, cantY(shoulderOffset) + 0.04, z,
         rightShoulder, cantY(-shoulderOffset) + 0.04,
-        2.8 + spread * (isTerm ? 5.2 : 2.0), 0.45
+        2.8 + spread * (isTerm ? 6.0 : 2.3), 0.45
       );
 
       if (elevated) {
@@ -2969,7 +3165,7 @@ class KyushuRailwaySim {
         const cx = this.getTrackCenterX(pz);
         const yaw = Math.atan2(this.getTrackCenterX(pz + 1) - cx, 1);
         const spread = this.getSidingSpreadFactor(pz);
-        const latOffsets = spread > 0.4 ? [-6.5, 0, 6.5] : [0];
+        const latOffsets = spread > 0.4 ? [-7.5, 0, 7.5] : [0];
         for (let k = 0; k < latOffsets.length && pierIdx < 118; k++) {
           dummy.position.set(cx + latOffsets[k], gy + height * 0.5 - 0.3, pz);
           dummy.rotation.set(0, yaw, 0);
@@ -2994,7 +3190,7 @@ class KyushuRailwaySim {
       const isTerm = stInfo ? stInfo.station.isTerminal : false;
       pole.position.set(cx, cy, pz);
       pole.rotation.y = yaw;
-      pole.scale.x = 1.0 + spread * (isTerm ? 1.85 : 0.72);
+      pole.scale.x = 1.0 + spread * (isTerm ? 2.15 : 0.85);
     });
 
     const slotSpan = 920;
@@ -3032,19 +3228,23 @@ class KyushuRailwaySim {
     });
   }
 
+  // 対向列車に883系・787系・811系（4両）・813系（3両）を出現
   updateTrafficTrains(dt) {
     if (this.distance + 860 > this.nextOncomingSpawn) {
       const r = Math.random();
       let trainObj, speedKmh;
-      if (r < 0.42) {
+      if (r < 0.30) {
         trainObj = this.createDetailedTrain('883', 5, false);
         speedKmh = 115 + Math.random() * 15;
-      } else if (r < 0.78) {
+      } else if (r < 0.56) {
         trainObj = this.createDetailedTrain('787', 5, false);
         speedKmh = 115 + Math.random() * 15;
+      } else if (r < 0.80) {
+        trainObj = this.createDetailedTrain('811', 4, false);
+        speedKmh = 95 + Math.random() * 15;
       } else {
         trainObj = this.createDetailedTrain('813', 3, false);
-        speedKmh = 85 + Math.random() * 15;
+        speedKmh = 88 + Math.random() * 15;
       }
       const spawnZ = this.distance + 930;
       this.scene.add(trainObj.root);
@@ -3053,7 +3253,7 @@ class KyushuRailwaySim {
         speedMs: speedKmh / 3.6,
         trainObj
       });
-      this.nextOncomingSpawn = spawnZ + 700 + Math.random() * 620;
+      this.nextOncomingSpawn = spawnZ + 680 + Math.random() * 600;
     }
 
     for (let i = this.oncomingTrains.length - 1; i >= 0; i--) {
@@ -3131,12 +3331,14 @@ class KyushuRailwaySim {
     this.checkStationStopLogic();
   }
 
+  // 小さい駅の通過番線表記も「2番線」に統一
   checkStationStopLogic() {
     const nextSt = this.getNextStation();
     if (!nextSt) return;
 
     const distToStop = nextSt.z - this.distance;
     const isTargetStop = this.isStoppingStation(nextSt);
+    const passLaneName = nextSt.isTerminal ? '3番線' : '2番線';
     const btnDoor = document.getElementById('btn-door');
     const banner = document.getElementById('status-banner');
 
@@ -3154,7 +3356,7 @@ class KyushuRailwaySim {
           banner.textContent = '速度超過注意！ブレーキで減速してください';
         } else if (!isTargetStop && distToStop > 0 && distToStop < 480) {
           banner.className = 'status-banner';
-          banner.textContent = `${nextSt.name}駅 本線高速通過（3番線）`;
+          banner.textContent = `${nextSt.name}駅 本線高速通過（${passLaneName}）`;
         } else if (isTargetStop && distToStop > 0 && distToStop < 600) {
           banner.className = 'status-banner';
           banner.textContent = `まもなく ${nextSt.name}駅（ポイント分岐・${nextSt.assignedBansen}停車）`;
@@ -3234,6 +3436,8 @@ class KyushuRailwaySim {
 
   updateHUD() {
     const nextSt = this.getNextStation();
+    const passLaneName = nextSt && nextSt.isTerminal ? '3番線' : '2番線';
+
     if (nextSt) {
       const badge = document.getElementById('line-badge');
       badge.textContent = `${nextSt.line}（複線・左側通行）`;
@@ -3252,7 +3456,7 @@ class KyushuRailwaySim {
         stopTag.textContent = `停車駅（${nextSt.assignedBansen}入線）`;
       } else {
         stopTag.className = 'stop-tag pass';
-        stopTag.textContent = '通過駅（3番線本線通過）';
+        stopTag.textContent = `通過駅（${passLaneName}本線通過）`;
       }
     }
 
@@ -3277,7 +3481,7 @@ class KyushuRailwaySim {
       cantEl.className = 'gauge-val tilt-active';
     }
 
-    const laneLabel = nextSt && this.isStoppingStation(nextSt) ? nextSt.assignedBansen : '3番線';
+    const laneLabel = nextSt && this.isStoppingStation(nextSt) ? nextSt.assignedBansen : passLaneName;
     document.getElementById('track-val').textContent = `${laneLabel} / ${this.stoppedCount}駅`;
   }
 
