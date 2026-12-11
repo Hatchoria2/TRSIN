@@ -3,117 +3,94 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JR九州 運転シミュレーター（高架ターミナル・発車案内・ガタガタ振動・大高低差版）</title>
+  <title>JR九州 3D運転シミュレーター（883系ソニック・鹿児島本線/日豊本線）</title>
   <link rel="stylesheet" href="style.css" />
-  <script>
-    // 画面上にエラー内容とファイル読み込み状況を直接表示するデバッグ用スクリプト
-    window.addEventListener('error', function(e) {
-      var box = document.getElementById('debug-error-box');
-      if (!box) {
-        box = document.createElement('div');
-        box.id = 'debug-error-box';
-        box.style.cssText = 'position:fixed;top:25%;left:5%;right:5%;z-index:99999;background:rgba(180,20,20,0.95);color:#fff;padding:16px;border-radius:10px;border:2px solid #fca5a5;font-family:monospace;font-size:13px;line-height:1.5;word-break:break-all;';
-        document.body.appendChild(box);
-      }
-      var targetInfo = (e.target && e.target.src) ? ('ファイル読み込み失敗: ' + e.target.src) : '';
-      var msgInfo = e.message ? (e.message + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')') : '';
-      box.innerHTML += '<div>⚠️ ' + (targetInfo || msgInfo || '不明なエラー') + '</div>';
-    }, true);
-  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
   <div id="canvas-container"></div>
 
-  <div class="cab-frame"></div>
-  <div class="cab-pillar-left"></div>
-  <div class="cab-pillar-right"></div>
-  <div class="cab-top-visor"></div>
-
-  <!-- 上部HUD -->
+  <!-- 上部インフォメーションHUD（速度表示なし） -->
   <div class="top-hud">
-    <div class="hud-card">
-      <div>
+    <div class="station-card">
+      <div class="badge-row">
         <span id="line-badge" class="line-badge">鹿児島本線（複線・左側通行）</span>
-        <span id="terminal-badge" class="terminal-pill">高架ターミナル駅（6番線・ワイドホーム）</span>
-        <span id="scenery-badge" class="scenery-pill">沿線：都市・市街地</span>
+        <span id="terminal-badge" class="terminal-badge" style="display:none;">高架ターミナル</span>
+        <span id="scenery-badge" class="scenery-badge">沿線：都市・市街地</span>
       </div>
-      <div id="next-station-name" class="station-title">次駅：博多（はかた）</div>
-      <div id="route-direction" class="station-sub">博多 ➔ 鹿児島中央 ➔ 大分 ➔ 小倉 ➔ 博多（全駅収録・高架ターミナル・コンビニ＆発車案内）</div>
+      <div id="next-station-name" class="next-station">次駅：博多（はかた）</div>
+      <div class="dist-row">
+        <span>残り距離：<strong id="dist-to-next">0 m</strong></span>
+        <span id="stop-type-tag" class="stop-tag stop">停車駅（1番線入線）</span>
+      </div>
     </div>
 
-    <div class="hud-card mode-controls">
-      <button id="btn-express" class="btn-mode active-exp" onclick="sim.setTrainType('express')">特急（つばめ・ソニック）</button>
-      <button id="btn-local" class="btn-mode" onclick="sim.setTrainType('local')">普通（各駅停車）</button>
-      <button class="btn-mode" onclick="sim.cycleCamera()">視点切替 [C]</button>
-    </div>
-
-    <div class="hud-card dist-box">
-      <div class="dist-label">次駅停止目標まで</div>
-      <div id="dist-to-next" class="dist-val">0 m</div>
-      <div id="stop-type-tag" class="stop-tag stop">停車駅（1番線入線）</div>
+    <div class="mode-card">
+      <div class="mode-title">列車種別（運転中に切替可）</div>
+      <div class="mode-btns">
+        <button id="btn-express" class="btn-mode active-exp" onclick="sim.setTrainType('express')">特急ソニック</button>
+        <button id="btn-local" class="btn-mode" onclick="sim.setTrainType('local')">普通（各駅停車）</button>
+      </div>
+      <div class="sub-btns">
+        <button class="btn-util" onclick="sim.cycleCamera()">視点切替 [C]</button>
+        <button class="btn-util" onclick="sim.soundHorn()">警笛 [H]</button>
+        <button class="btn-util" onclick="sim.quickPassBoost()">次駅手前へワープ</button>
+      </div>
     </div>
   </div>
 
-  <!-- 下部運転台コンソール -->
-  <div class="cab-dashboard">
+  <!-- 中央ステータスバナー -->
+  <div id="status-banner" class="status-banner">883系ソニック運転中（鹿児島本線・複線左側通行）</div>
+
+  <!-- 下部運転操作パネル（速度計は運転台計器内のみに表示） -->
+  <div class="bottom-hud">
+    <div class="telemetry-panel">
+      <div class="gauge-row">
+        <div class="gauge-item">
+          <span class="gauge-lbl">走行距離 / 標高</span>
+          <span id="odo-val" class="gauge-val">0.0 km / 34m</span>
+        </div>
+        <div class="gauge-item">
+          <span class="gauge-lbl">勾配</span>
+          <span id="grade-val" class="gauge-val">0.0 ‰</span>
+        </div>
+        <div class="gauge-item">
+          <span class="gauge-lbl">カント / 曲線</span>
+          <span id="cant-val" class="gauge-val">0.0° (直線)</span>
+        </div>
+        <div class="gauge-item">
+          <span class="gauge-lbl">番線 / 停車駅数</span>
+          <span id="track-val" class="gauge-val">1番線 / 0駅</span>
+        </div>
+      </div>
+
+      <div class="door-row">
+        <button id="btn-door" class="btn-door" onclick="sim.toggleDoors()" disabled>ドア開閉 [D]</button>
+        <span class="key-hint">操作: [↑/S]加速 [↓/W]減速 [N/Space]切 [D]ドア [C]視点</span>
+      </div>
+    </div>
+
+    <!-- ワンハンドルマスコン -->
     <div class="mascon-panel">
-      <div class="notch-scale" id="notch-scale">
-        <div class="notch-item" data-n="-8">EB</div>
-        <div class="notch-item" data-n="-6">B6</div>
-        <div class="notch-item" data-n="-4">B4</div>
-        <div class="notch-item" data-n="-2">B2</div>
-        <div class="notch-item active-n" data-n="0">N</div>
-        <div class="notch-item" data-n="2">P2</div>
-        <div class="notch-item" data-n="4">P4</div>
-        <div class="notch-item" data-n="5">P5</div>
+      <div class="mascon-header">
+        <span>マスコン</span>
+        <strong id="notch-display" class="notch-val">N</strong>
       </div>
-      <div class="mascon-track" id="mascon-track">
-        <div class="mascon-slot"></div>
-        <div class="mascon-handle" id="mascon-handle" style="top: 50%;"></div>
-      </div>
-      <div class="mascon-info">
-        <div id="notch-display" class="mascon-readout">N</div>
-        <div class="mascon-hint">
-          レバー上下ドラッグ<br>
-          [↑/S] 力行 (P1〜P5)<br>
-          [↓/W] 制動 (B1〜EB)
+      <div class="mascon-body">
+        <div class="notch-labels">
+          <div class="notch-item" data-n="-8" onclick="sim.setNotch(-8)">EB</div>
+          <div class="notch-item" data-n="-6" onclick="sim.setNotch(-6)">B6</div>
+          <div class="notch-item" data-n="-4" onclick="sim.setNotch(-4)">B4</div>
+          <div class="notch-item" data-n="-2" onclick="sim.setNotch(-2)">B2</div>
+          <div class="notch-item active-n" data-n="0" onclick="sim.setNotch(0)">N</div>
+          <div class="notch-item" data-n="1" onclick="sim.setNotch(1)">P1</div>
+          <div class="notch-item" data-n="3" onclick="sim.setNotch(3)">P3</div>
+          <div class="notch-item" data-n="5" onclick="sim.setNotch(5)">P5</div>
         </div>
-      </div>
-    </div>
-
-    <div class="meters-panel">
-      <div class="speed-digital">
-        <div id="speed-val" class="speed-num">0</div>
-        <div class="speed-unit">km/h</div>
-        <div id="limit-badge" class="limit-badge">制限 130 km/h</div>
-      </div>
-      <div class="sub-gauges">
-        <div class="gauge-cell">
-          <div class="gauge-lbl">走行距離 / 標高</div>
-          <div id="odo-val" class="gauge-val">0.0 km / 12m</div>
+        <div id="mascon-track" class="mascon-track">
+          <div class="mascon-center-line"></div>
+          <div id="mascon-handle" class="mascon-handle" style="top: 50%;"></div>
         </div>
-        <div class="gauge-cell">
-          <div class="gauge-lbl">現在勾配</div>
-          <div id="grade-val" class="gauge-val">0.0 ‰</div>
-        </div>
-        <div class="gauge-cell">
-          <div class="gauge-lbl">カント傾き / 曲線</div>
-          <div id="cant-val" class="gauge-val">0.0° (直線)</div>
-        </div>
-        <div class="gauge-cell">
-          <div class="gauge-lbl">指定番線 / 停車実績</div>
-          <div id="track-val" class="gauge-val">1番線 / 0駅</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="ops-panel">
-      <div id="status-banner" class="status-banner good">博多駅 停車中（マスコンPで出発）</div>
-      <div class="ops-buttons">
-        <button id="btn-door" class="btn-op" onclick="sim.toggleDoors()">ドア開閉 [D]</button>
-        <button id="btn-horn" class="btn-op" onclick="sim.soundHorn()">警笛 [H]</button>
-        <button id="btn-skip" class="btn-op" onclick="sim.quickPassBoost()">次駅手前へ</button>
       </div>
     </div>
   </div>
