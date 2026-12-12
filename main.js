@@ -278,7 +278,7 @@ class ToshibaGTOSoundEngine {
     this.motorFilter = null;
     this.motorGain = null;
 
-    // 全区間常時鳴る「ブーン」音用オシレーター
+    // 全区間（停車中〜高速域）常時鳴る「ブーン」重低音用オシレーター
     this.baseHumOsc1 = null;
     this.baseHumOsc2 = null;
     this.baseHumFilter = null;
@@ -372,7 +372,7 @@ class ToshibaGTOSoundEngine {
 
     const warmWave = this.createWarmGTOWave(this.ctx);
 
-    // 1. VVVF加速音（起動直後に低く落とし、その後ゆっくり上昇）
+    // 1. VVVF加速音（起動直後にすぐ低く落とし、その後ゆっくり上昇）
     this.vvvfFormant1 = this.ctx.createBiquadFilter();
     this.vvvfFormant1.type = 'peaking';
     this.vvvfFormant1.frequency.value = 260;
@@ -441,20 +441,20 @@ class ToshibaGTOSoundEngine {
     this.baseHumFilter.Q.value = 1.2;
 
     this.baseHumGain = this.ctx.createGain();
-    this.baseHumGain.gain.value = 0.16;
+    this.baseHumGain.gain.value = 0.24;
 
     this.baseHumOsc1 = this.ctx.createOscillator();
     this.baseHumOsc1.type = 'sine';
-    this.baseHumOsc1.frequency.value = 54.0;
+    this.baseHumOsc1.frequency.value = 53.0;
 
     this.baseHumOsc2 = this.ctx.createOscillator();
     this.baseHumOsc2.type = 'triangle';
-    this.baseHumOsc2.frequency.value = 55.6; // 1.6Hzのうなりで「ブーン…」感を生成
+    this.baseHumOsc2.frequency.value = 54.5;
 
     const gHum1 = this.ctx.createGain();
     gHum1.gain.value = 0.85;
     const gHum2 = this.ctx.createGain();
-    gHum2.gain.value = 0.32;
+    gHum2.gain.value = 0.34;
 
     this.baseHumOsc1.connect(gHum1);
     this.baseHumOsc2.connect(gHum2);
@@ -564,7 +564,7 @@ class ToshibaGTOSoundEngine {
     blowerBand.Q.value = 1.4;
 
     this.blowerGain = this.ctx.createGain();
-    this.blowerGain.gain.value = 0.085;
+    this.blowerGain.gain.value = 0.095;
 
     blowerSource.connect(blowerBand);
     blowerBand.connect(this.blowerGain);
@@ -574,13 +574,13 @@ class ToshibaGTOSoundEngine {
     this.initialized = true;
   }
 
-  // 対向列車とのすれ違い風圧＆ドップラー音（「ビュオォォーン！」）
+  // 対向列車とのすれ違い風圧＆ドップラー音（「ビュオォォーン！」）※停車中・走行中共通
   playPassBySound(relativeSpeedKmh, numCars = 4) {
     if (!this.initialized || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const relSpd = Math.max(40, Math.min(260, relativeSpeedKmh));
     const intensity = Math.min(1.0, relSpd / 185);
-    const passDuration = Math.max(0.75, Math.min(2.1, (numCars * 20) / (relSpd / 3.6)));
+    const passDuration = Math.max(0.75, Math.min(2.2, (numCars * 20) / (relSpd / 3.6)));
 
     // 1) 風圧ノイズ（ドップラー効果でフィルター周波数と音量が急上昇→急降下）
     const windSrc = this.ctx.createBufferSource();
@@ -594,7 +594,7 @@ class ToshibaGTOSoundEngine {
     windBp.frequency.exponentialRampToValueAtTime(125 + intensity * 55, now + passDuration);
 
     const windGain = this.ctx.createGain();
-    const peakWindVol = 0.34 + intensity * 0.42;
+    const peakWindVol = 0.36 + intensity * 0.42;
     windGain.gain.setValueAtTime(0.001, now);
     windGain.gain.exponentialRampToValueAtTime(peakWindVol, now + passDuration * 0.34);
     windGain.gain.setValueAtTime(peakWindVol * 0.88, now + passDuration * 0.65);
@@ -620,7 +620,7 @@ class ToshibaGTOSoundEngine {
     whooshLp.frequency.value = 220;
 
     const whooshGain = this.ctx.createGain();
-    const peakLowVol = 0.28 + intensity * 0.34;
+    const peakLowVol = 0.30 + intensity * 0.34;
     whooshGain.gain.setValueAtTime(0.001, now);
     whooshGain.gain.exponentialRampToValueAtTime(peakLowVol, now + passDuration * 0.32);
     whooshGain.gain.exponentialRampToValueAtTime(0.0008, now + passDuration + 0.16);
@@ -792,27 +792,24 @@ class ToshibaGTOSoundEngine {
         ? (0.45 + (Math.min(7, Math.abs(notch)) / 7) * 0.45)
         : 0;
 
-    // 1. 加速音（起動直後 0〜5km/h ですぐ低い音に落ち、その後 5〜85km/h でゆっくり上昇）
+    // 1. 加速音（起動直後 0〜4.5km/h ですぐ低い音に落ち、その後ゆっくり上昇）
     let carrierFreq = 120;
     let vvvfVol = 0;
     let formantFreq = 260;
 
     if (effort > 0 && speedKmh < 92) {
       if (speedKmh < 4.5) {
-        // 起動直後に 175Hz → 116Hz へすぐ低く落とす
         const t = speedKmh / 4.5;
         carrierFreq = 175 - t * 59;
         formantFreq = 240;
         vvvfVol = 0.46 * effort;
       } else if (speedKmh < 75.0) {
-        // 低い音（116Hz）から一気に上がらず、ゆっくり滑らかに上昇（116Hz → 345Hz）
         const t = (speedKmh - 4.5) / 70.5;
         const slowCurve = Math.pow(t, 1.18);
         carrierFreq = 116 + slowCurve * 229;
         formantFreq = 240 + slowCurve * 170;
         vvvfVol = 0.44 * effort;
       } else {
-        // 75〜92km/h で自然にフェードアウト
         const fade = Math.max(0, 1 - (speedKmh - 75.0) / 17.0);
         carrierFreq = 345 + ((speedKmh - 75.0) / 17.0) * 45;
         formantFreq = 410;
@@ -826,14 +823,14 @@ class ToshibaGTOSoundEngine {
     this.vvvfFormant1.frequency.setTargetAtTime(formantFreq, now, 0.06);
     this.vvvfGain.gain.setTargetAtTime(vvvfVol, now, 0.055);
 
-    // 2. 全区間「ブーン」音（停車中 0.16 〜 走行中最大 0.30 まで全区間で常時鳴動）
+    // 2. 全区間「ブーン」音（停車中も 0.24 でしっかり鳴動し、走行中はさらに厚みを増す）
     const humFreq = 53.0 + Math.min(24.0, speedKmh * 0.18);
-    const humVol = 0.16 + Math.min(0.14, (speedKmh / 130) * 0.14);
+    const humVol = 0.24 + Math.min(0.14, (speedKmh / 130) * 0.14);
     this.baseHumOsc1.frequency.setTargetAtTime(humFreq, now, 0.08);
     this.baseHumOsc2.frequency.setTargetAtTime(humFreq * 1.028, now, 0.08);
     this.baseHumGain.gain.setTargetAtTime(humVol, now, 0.08);
 
-    // 3. 主電動機音（低速〜高速まで連続的に低い「ブーン」成分を補強）
+    // 3. 主電動機音
     const boomFreq = 56 + speedKmh * 0.85;
     const midMotorFreq = 104 + speedKmh * 3.8;
     const speedRatio = Math.min(1.0, speedKmh / 115);
