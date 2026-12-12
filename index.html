@@ -4,154 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>JR九州 883系ソニック 運転シミュレーター</title>
+  <link rel="stylesheet" href="style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      background: #0f172a;
-      font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
-      color: #f8fafc;
-    }
-    #canvas-container {
-      position: fixed; inset: 0; width: 100%; height: 100%;
-    }
-    .hud-top {
-      position: fixed; top: 10px; left: 12px; right: 12px;
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 10px; pointer-events: none; z-index: 10;
-    }
-    .station-card {
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      border-radius: 10px; padding: 10px 14px;
-      backdrop-filter: blur(6px);
-      min-width: 270px;
-    }
-    .badges { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
-    .line-badge {
-      background: #dc2626; color: #fff; font-size: 11px; font-weight: bold;
-      padding: 2px 8px; border-radius: 4px;
-    }
-    .line-badge.nippo { background: #0284c7; }
-    .terminal-badge {
-      background: #f59e0b; color: #0f172a; font-size: 11px; font-weight: bold;
-      padding: 2px 8px; border-radius: 4px; display: none;
-    }
-    .scenery-badge {
-      background: rgba(51, 65, 85, 0.9); color: #cbd5e1; font-size: 11px;
-      padding: 2px 8px; border-radius: 4px;
-    }
-    .next-station-row {
-      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-    }
-    #next-station-name { font-size: 18px; font-weight: bold; color: #ffffff; }
-    #dist-to-next { font-size: 18px; font-weight: bold; color: #38bdf8; font-family: monospace; }
-    .stop-tag {
-      display: inline-block; margin-top: 5px; font-size: 12px; font-weight: bold;
-      padding: 2px 8px; border-radius: 4px;
-    }
-    .stop-tag.stop { background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid #22c55e; }
-    .stop-tag.pass { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #64748b; }
-
-    .status-banner {
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.45);
-      border-radius: 8px; padding: 8px 14px;
-      font-size: 13px; font-weight: bold; color: #e2e8f0;
-      text-align: center; max-width: 460px;
-    }
-    .status-banner.good {
-      background: rgba(20, 83, 45, 0.92); border-color: #22c55e; color: #bbf7d0;
-    }
-    .status-banner.warn {
-      background: rgba(127, 29, 29, 0.94); border-color: #ef4444; color: #fecaca;
-    }
-
-    .telemetry-card {
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 10px; padding: 8px 12px;
-      font-size: 12px; line-height: 1.55;
-      min-width: 205px;
-    }
-    .telemetry-row { display: flex; justify-content: space-between; gap: 10px; }
-    .gauge-val { font-family: monospace; font-weight: bold; color: #e2e8f0; }
-    .gauge-val.tilt-active { color: #38bdf8; }
-
-    /* 下部HUD（速度が画面下に切れないよう余白と高さを調整済み） */
-    .hud-bottom {
-      position: fixed; bottom: 14px; left: 12px; right: 12px;
-      display: flex; justify-content: space-between; align-items: flex-end;
-      gap: 12px; pointer-events: none; z-index: 10;
-      max-height: 165px;
-    }
-    .panel-box {
-      pointer-events: auto;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      border-radius: 12px; padding: 10px 14px 12px 14px;
-      backdrop-filter: blur(6px);
-      overflow: visible;
-    }
-
-    .meter-box {
-      display: flex; align-items: center; gap: 18px;
-    }
-    .speed-block { text-align: center; min-width: 96px; }
-    .speed-label { font-size: 11px; color: #94a3b8; }
-    #speed-display {
-      font-size: 32px; font-weight: bold; font-family: monospace;
-      color: #4ade80; line-height: 1.15; margin: 2px 0;
-    }
-    .speed-unit { font-size: 11px; color: #94a3b8; }
-
-    .notch-block { text-align: center; min-width: 68px; }
-    #notch-display {
-      font-size: 28px; font-weight: bold; font-family: monospace;
-      color: #38bdf8; line-height: 1.15; margin-top: 2px;
-    }
-
-    .controls-box {
-      display: flex; flex-direction: column; gap: 8px;
-    }
-    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
-    button {
-      cursor: pointer; border: 1px solid #475569;
-      background: #1e293b; color: #f8fafc;
-      border-radius: 6px; padding: 6px 10px;
-      font-size: 12px; font-weight: bold;
-      transition: background 0.15s;
-    }
-    button:hover:not(:disabled) { background: #334155; }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-mode.active-exp { background: #1d4ed8; border-color: #60a5fa; }
-    .btn-mode.active-loc { background: #047857; border-color: #34d399; }
-    #btn-door.door-open { background: #b91c1c; border-color: #f87171; }
-
-    .mascon-box {
-      display: flex; align-items: center; gap: 10px;
-      height: 132px; padding: 8px 12px;
-    }
-    .notch-scale {
-      display: flex; flex-direction: column; justify-content: space-between;
-      height: 100%; font-size: 10px; font-family: monospace; color: #94a3b8;
-    }
-    .notch-item.active-eb { color: #ef4444; font-weight: bold; }
-    .notch-item.active-b { color: #fb923c; font-weight: bold; }
-    .notch-item.active-n { color: #ffffff; font-weight: bold; }
-    .notch-item.active-p { color: #38bdf8; font-weight: bold; }
-    #mascon-track {
-      position: relative; width: 28px; height: 100%;
-      background: #090d16; border: 1px solid #475569; border-radius: 6px;
-      cursor: ns-resize;
-    }
-    #mascon-handle {
-      position: absolute; left: -6px; top: 50%; transform: translateY(-50%);
-      width: 40px; height: 14px; background: #38bdf8;
-      border: 2px solid #e0f2fe; border-radius: 4px;
-    }
-  </style>
 </head>
 <body>
   <div id="canvas-container"></div>
@@ -197,7 +51,7 @@
       <div class="btn-row">
         <button id="btn-express" class="btn-mode active-exp" onclick="sim && sim.setTrainType('express')">特急ソニック</button>
         <button id="btn-local" class="btn-mode" onclick="sim && sim.setTrainType('local')">普通列車</button>
-        <button id="btn-door" onclick="sim && sim.toggleDoors()">ドア開閉 [D]</button>
+        <button id="btn-door" class="btn-door door-open" onclick="sim && sim.toggleDoors()">ドア開閉 [D]</button>
       </div>
       <div class="btn-row">
         <button onclick="sim && sim.setNotch(sim.notch - 1)">減速 [W/↓]</button>
@@ -211,11 +65,11 @@
 
     <div class="panel-box mascon-box">
       <div class="notch-scale">
-        <div class="notch-item" data-n="-8">EB</div>
-        <div class="notch-item" data-n="-4">B4</div>
-        <div class="notch-item active-n" data-n="0">N</div>
-        <div class="notch-item" data-n="3">P3</div>
-        <div class="notch-item" data-n="5">P5</div>
+        <div class="notch-item" data-n="-8" onclick="sim && sim.setNotch(-8)">EB</div>
+        <div class="notch-item" data-n="-4" onclick="sim && sim.setNotch(-4)">B4</div>
+        <div class="notch-item active-n" data-n="0" onclick="sim && sim.setNotch(0)">N</div>
+        <div class="notch-item" data-n="3" onclick="sim && sim.setNotch(3)">P3</div>
+        <div class="notch-item" data-n="5" onclick="sim && sim.setNotch(5)">P5</div>
       </div>
       <div id="mascon-track">
         <div id="mascon-handle"></div>
