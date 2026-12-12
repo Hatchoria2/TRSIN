@@ -16,18 +16,17 @@
     #canvas-container {
       position: fixed; inset: 0; width: 100%; height: 100%;
     }
-    /* 上部HUD */
     .hud-top {
       position: fixed; top: 10px; left: 12px; right: 12px;
       display: flex; justify-content: space-between; align-items: flex-start;
       gap: 10px; pointer-events: none; z-index: 10;
     }
     .station-card {
-      background: rgba(15, 23, 42, 0.86);
+      background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(56, 189, 248, 0.45);
       border-radius: 10px; padding: 10px 14px;
       backdrop-filter: blur(6px);
-      min-width: 260px;
+      min-width: 270px;
     }
     .badges { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
     .line-badge {
@@ -55,68 +54,64 @@
     .stop-tag.stop { background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid #22c55e; }
     .stop-tag.pass { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #64748b; }
 
-    /* ステータスバナー */
     .status-banner {
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
       border: 1px solid rgba(148, 163, 184, 0.45);
       border-radius: 8px; padding: 8px 14px;
       font-size: 13px; font-weight: bold; color: #e2e8f0;
-      text-align: center; max-width: 440px;
+      text-align: center; max-width: 460px;
     }
     .status-banner.good {
-      background: rgba(20, 83, 45, 0.9); border-color: #22c55e; color: #bbf7d0;
+      background: rgba(20, 83, 45, 0.92); border-color: #22c55e; color: #bbf7d0;
     }
     .status-banner.warn {
-      background: rgba(127, 29, 29, 0.92); border-color: #ef4444; color: #fecaca;
+      background: rgba(127, 29, 29, 0.94); border-color: #ef4444; color: #fecaca;
     }
 
-    /* 右上計器情報 */
     .telemetry-card {
-      background: rgba(15, 23, 42, 0.86);
+      background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(148, 163, 184, 0.35);
       border-radius: 10px; padding: 8px 12px;
       font-size: 12px; line-height: 1.55;
-      min-width: 195px;
+      min-width: 205px;
     }
     .telemetry-row { display: flex; justify-content: space-between; gap: 10px; }
     .gauge-val { font-family: monospace; font-weight: bold; color: #e2e8f0; }
     .gauge-val.tilt-active { color: #38bdf8; }
 
-    /* 下部操作・速度計HUD（速度が下に切れないよう高さ・余白を調整済み） */
+    /* 下部HUD（速度が画面下に切れないよう余白と高さを調整済み） */
     .hud-bottom {
-      position: fixed; bottom: 12px; left: 12px; right: 12px;
+      position: fixed; bottom: 14px; left: 12px; right: 12px;
       display: flex; justify-content: space-between; align-items: flex-end;
       gap: 12px; pointer-events: none; z-index: 10;
       max-height: 165px;
     }
     .panel-box {
       pointer-events: auto;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      border-radius: 12px; padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px; padding: 10px 14px 12px 14px;
       backdrop-filter: blur(6px);
+      overflow: visible;
     }
 
-    /* 速度・ノッチ表示 */
     .meter-box {
       display: flex; align-items: center; gap: 18px;
-      padding-bottom: 10px;
     }
     .speed-block { text-align: center; min-width: 96px; }
     .speed-label { font-size: 11px; color: #94a3b8; }
     #speed-display {
-      font-size: 34px; font-weight: bold; font-family: monospace;
-      color: #4ade80; line-height: 1.1;
+      font-size: 32px; font-weight: bold; font-family: monospace;
+      color: #4ade80; line-height: 1.15; margin: 2px 0;
     }
     .speed-unit { font-size: 11px; color: #94a3b8; }
 
     .notch-block { text-align: center; min-width: 68px; }
     #notch-display {
       font-size: 28px; font-weight: bold; font-family: monospace;
-      color: #38bdf8; line-height: 1.15;
+      color: #38bdf8; line-height: 1.15; margin-top: 2px;
     }
 
-    /* ボタン群 */
     .controls-box {
       display: flex; flex-direction: column; gap: 8px;
     }
@@ -134,10 +129,9 @@
     .btn-mode.active-loc { background: #047857; border-color: #34d399; }
     #btn-door.door-open { background: #b91c1c; border-color: #f87171; }
 
-    /* マスコンレバー */
     .mascon-box {
       display: flex; align-items: center; gap: 10px;
-      height: 136px; padding: 8px 12px;
+      height: 132px; padding: 8px 12px;
     }
     .notch-scale {
       display: flex; flex-direction: column; justify-content: space-between;
