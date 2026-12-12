@@ -2,95 +2,229 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JR九州 3D運転シミュレーター（883系ソニック・鹿児島本線/日豊本線）</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>JR九州 883系ソニック 運転シミュレーター</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0f172a;
+      font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      color: #f8fafc;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+    }
+    /* 上部HUD */
+    .hud-top {
+      position: fixed; top: 10px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 10px; pointer-events: none; z-index: 10;
+    }
+    .station-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px; padding: 10px 14px;
+      backdrop-filter: blur(6px);
+      min-width: 260px;
+    }
+    .badges { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+    .line-badge {
+      background: #dc2626; color: #fff; font-size: 11px; font-weight: bold;
+      padding: 2px 8px; border-radius: 4px;
+    }
+    .line-badge.nippo { background: #0284c7; }
+    .terminal-badge {
+      background: #f59e0b; color: #0f172a; font-size: 11px; font-weight: bold;
+      padding: 2px 8px; border-radius: 4px; display: none;
+    }
+    .scenery-badge {
+      background: rgba(51, 65, 85, 0.9); color: #cbd5e1; font-size: 11px;
+      padding: 2px 8px; border-radius: 4px;
+    }
+    .next-station-row {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    }
+    #next-station-name { font-size: 18px; font-weight: bold; color: #ffffff; }
+    #dist-to-next { font-size: 18px; font-weight: bold; color: #38bdf8; font-family: monospace; }
+    .stop-tag {
+      display: inline-block; margin-top: 5px; font-size: 12px; font-weight: bold;
+      padding: 2px 8px; border-radius: 4px;
+    }
+    .stop-tag.stop { background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid #22c55e; }
+    .stop-tag.pass { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #64748b; }
+
+    /* ステータスバナー */
+    .status-banner {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      border-radius: 8px; padding: 8px 14px;
+      font-size: 13px; font-weight: bold; color: #e2e8f0;
+      text-align: center; max-width: 440px;
+    }
+    .status-banner.good {
+      background: rgba(20, 83, 45, 0.9); border-color: #22c55e; color: #bbf7d0;
+    }
+    .status-banner.warn {
+      background: rgba(127, 29, 29, 0.92); border-color: #ef4444; color: #fecaca;
+    }
+
+    /* 右上計器情報 */
+    .telemetry-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 10px; padding: 8px 12px;
+      font-size: 12px; line-height: 1.55;
+      min-width: 195px;
+    }
+    .telemetry-row { display: flex; justify-content: space-between; gap: 10px; }
+    .gauge-val { font-family: monospace; font-weight: bold; color: #e2e8f0; }
+    .gauge-val.tilt-active { color: #38bdf8; }
+
+    /* 下部操作・速度計HUD（速度が下に切れないよう高さ・余白を調整済み） */
+    .hud-bottom {
+      position: fixed; bottom: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      gap: 12px; pointer-events: none; z-index: 10;
+      max-height: 165px;
+    }
+    .panel-box {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px; padding: 10px 14px;
+      backdrop-filter: blur(6px);
+    }
+
+    /* 速度・ノッチ表示 */
+    .meter-box {
+      display: flex; align-items: center; gap: 18px;
+      padding-bottom: 10px;
+    }
+    .speed-block { text-align: center; min-width: 96px; }
+    .speed-label { font-size: 11px; color: #94a3b8; }
+    #speed-display {
+      font-size: 34px; font-weight: bold; font-family: monospace;
+      color: #4ade80; line-height: 1.1;
+    }
+    .speed-unit { font-size: 11px; color: #94a3b8; }
+
+    .notch-block { text-align: center; min-width: 68px; }
+    #notch-display {
+      font-size: 28px; font-weight: bold; font-family: monospace;
+      color: #38bdf8; line-height: 1.15;
+    }
+
+    /* ボタン群 */
+    .controls-box {
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      cursor: pointer; border: 1px solid #475569;
+      background: #1e293b; color: #f8fafc;
+      border-radius: 6px; padding: 6px 10px;
+      font-size: 12px; font-weight: bold;
+      transition: background 0.15s;
+    }
+    button:hover:not(:disabled) { background: #334155; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-mode.active-exp { background: #1d4ed8; border-color: #60a5fa; }
+    .btn-mode.active-loc { background: #047857; border-color: #34d399; }
+    #btn-door.door-open { background: #b91c1c; border-color: #f87171; }
+
+    /* マスコンレバー */
+    .mascon-box {
+      display: flex; align-items: center; gap: 10px;
+      height: 136px; padding: 8px 12px;
+    }
+    .notch-scale {
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100%; font-size: 10px; font-family: monospace; color: #94a3b8;
+    }
+    .notch-item.active-eb { color: #ef4444; font-weight: bold; }
+    .notch-item.active-b { color: #fb923c; font-weight: bold; }
+    .notch-item.active-n { color: #ffffff; font-weight: bold; }
+    .notch-item.active-p { color: #38bdf8; font-weight: bold; }
+    #mascon-track {
+      position: relative; width: 28px; height: 100%;
+      background: #090d16; border: 1px solid #475569; border-radius: 6px;
+      cursor: ns-resize;
+    }
+    #mascon-handle {
+      position: absolute; left: -6px; top: 50%; transform: translateY(-50%);
+      width: 40px; height: 14px; background: #38bdf8;
+      border: 2px solid #e0f2fe; border-radius: 4px;
+    }
+  </style>
 </head>
 <body>
   <div id="canvas-container"></div>
 
-  <!-- 上部インフォメーションHUD（速度表示なし） -->
-  <div class="top-hud">
+  <div class="hud-top">
     <div class="station-card">
-      <div class="badge-row">
+      <div class="badges">
         <span id="line-badge" class="line-badge">鹿児島本線（複線・左側通行）</span>
-        <span id="terminal-badge" class="terminal-badge" style="display:none;">高架ターミナル</span>
-        <span id="scenery-badge" class="scenery-badge">沿線：都市・市街地</span>
+        <span id="terminal-badge" class="terminal-badge">主要駅</span>
+        <span id="scenery-badge" class="scenery-badge">沿線：市街地</span>
       </div>
-      <div id="next-station-name" class="next-station">次駅：博多（はかた）</div>
-      <div class="dist-row">
-        <span>残り距離：<strong id="dist-to-next">0 m</strong></span>
-        <span id="stop-type-tag" class="stop-tag stop">停車駅（1番線入線）</span>
+      <div class="next-station-row">
+        <span id="next-station-name">次駅：博多（はかた）</span>
+        <span id="dist-to-next">0 m</span>
       </div>
+      <div id="stop-type-tag" class="stop-tag stop">停車駅（1番線入線）</div>
     </div>
 
-    <div class="mode-card">
-      <div class="mode-title">列車種別（運転中に切替可）</div>
-      <div class="mode-btns">
-        <button id="btn-express" class="btn-mode active-exp" onclick="sim.setTrainType('express')">特急ソニック</button>
-        <button id="btn-local" class="btn-mode" onclick="sim.setTrainType('local')">普通（各駅停車）</button>
-      </div>
-      <div class="sub-btns">
-        <button class="btn-util" onclick="sim.cycleCamera()">視点切替 [C]</button>
-        <button class="btn-util" onclick="sim.soundHorn()">警笛 [H]</button>
-        <button class="btn-util" onclick="sim.quickPassBoost()">次駅手前へワープ</button>
-      </div>
+    <div id="status-banner" class="status-banner">883系ソニック運転中（[↑/S]加速 [↓/W]ブレーキ [D]ドア）</div>
+
+    <div class="telemetry-card">
+      <div class="telemetry-row"><span>走行距離 / 標高</span><span id="odo-val" class="gauge-val">0.0 km / 22m</span></div>
+      <div class="telemetry-row"><span>勾配</span><span id="grade-val" class="gauge-val">+0.0 ‰</span></div>
+      <div class="telemetry-row"><span>カント / 曲線</span><span id="cant-val" class="gauge-val">0.0° (直線)</span></div>
+      <div class="telemetry-row"><span>番線 / 停車数</span><span id="track-val" class="gauge-val">1番線 / 0駅</span></div>
     </div>
   </div>
 
-  <!-- 中央ステータスバナー -->
-  <div id="status-banner" class="status-banner">883系ソニック運転中（鹿児島本線・複線左側通行）</div>
-
-  <!-- 下部運転操作パネル（速度計は運転台計器内のみに表示） -->
-  <div class="bottom-hud">
-    <div class="telemetry-panel">
-      <div class="gauge-row">
-        <div class="gauge-item">
-          <span class="gauge-lbl">走行距離 / 標高</span>
-          <span id="odo-val" class="gauge-val">0.0 km / 34m</span>
-        </div>
-        <div class="gauge-item">
-          <span class="gauge-lbl">勾配</span>
-          <span id="grade-val" class="gauge-val">0.0 ‰</span>
-        </div>
-        <div class="gauge-item">
-          <span class="gauge-lbl">カント / 曲線</span>
-          <span id="cant-val" class="gauge-val">0.0° (直線)</span>
-        </div>
-        <div class="gauge-item">
-          <span class="gauge-lbl">番線 / 停車駅数</span>
-          <span id="track-val" class="gauge-val">1番線 / 0駅</span>
-        </div>
+  <div class="hud-bottom">
+    <div class="panel-box meter-box">
+      <div class="speed-block">
+        <div class="speed-label">SPEED</div>
+        <div id="speed-display">0</div>
+        <div class="speed-unit">km/h</div>
       </div>
-
-      <div class="door-row">
-        <button id="btn-door" class="btn-door" onclick="sim.toggleDoors()" disabled>ドア開閉 [D]</button>
-        <span class="key-hint">操作: [↑/S]加速 [↓/W]減速 [N/Space]切 [D]ドア [C]視点</span>
+      <div class="notch-block">
+        <div class="speed-label">NOTCH</div>
+        <div id="notch-display">N</div>
       </div>
     </div>
 
-    <!-- ワンハンドルマスコン -->
-    <div class="mascon-panel">
-      <div class="mascon-header">
-        <span>マスコン</span>
-        <strong id="notch-display" class="notch-val">N</strong>
+    <div class="panel-box controls-box">
+      <div class="btn-row">
+        <button id="btn-express" class="btn-mode active-exp" onclick="sim && sim.setTrainType('express')">特急ソニック</button>
+        <button id="btn-local" class="btn-mode" onclick="sim && sim.setTrainType('local')">普通列車</button>
+        <button id="btn-door" onclick="sim && sim.toggleDoors()">ドア開閉 [D]</button>
       </div>
-      <div class="mascon-body">
-        <div class="notch-labels">
-          <div class="notch-item" data-n="-8" onclick="sim.setNotch(-8)">EB</div>
-          <div class="notch-item" data-n="-6" onclick="sim.setNotch(-6)">B6</div>
-          <div class="notch-item" data-n="-4" onclick="sim.setNotch(-4)">B4</div>
-          <div class="notch-item" data-n="-2" onclick="sim.setNotch(-2)">B2</div>
-          <div class="notch-item active-n" data-n="0" onclick="sim.setNotch(0)">N</div>
-          <div class="notch-item" data-n="1" onclick="sim.setNotch(1)">P1</div>
-          <div class="notch-item" data-n="3" onclick="sim.setNotch(3)">P3</div>
-          <div class="notch-item" data-n="5" onclick="sim.setNotch(5)">P5</div>
-        </div>
-        <div id="mascon-track" class="mascon-track">
-          <div class="mascon-center-line"></div>
-          <div id="mascon-handle" class="mascon-handle" style="top: 50%;"></div>
-        </div>
+      <div class="btn-row">
+        <button onclick="sim && sim.setNotch(sim.notch - 1)">減速 [W/↓]</button>
+        <button onclick="sim && sim.setNotch(0)">惰行 [N]</button>
+        <button onclick="sim && sim.setNotch(sim.notch + 1)">加速 [S/↑]</button>
+        <button onclick="sim && sim.soundHorn()">警笛 [H]</button>
+        <button onclick="sim && sim.cycleCamera()">視点 [C]</button>
+        <button onclick="sim && sim.quickPassBoost()">次駅手前へ</button>
+      </div>
+    </div>
+
+    <div class="panel-box mascon-box">
+      <div class="notch-scale">
+        <div class="notch-item" data-n="-8">EB</div>
+        <div class="notch-item" data-n="-4">B4</div>
+        <div class="notch-item active-n" data-n="0">N</div>
+        <div class="notch-item" data-n="3">P3</div>
+        <div class="notch-item" data-n="5">P5</div>
+      </div>
+      <div id="mascon-track">
+        <div id="mascon-handle"></div>
       </div>
     </div>
   </div>
