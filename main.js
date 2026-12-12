@@ -1,52 +1,248 @@
-import * as THREE from 'three';
-
 const TRACK_X = {
-  UP_MAIN: -2.15,
-  DOWN_MAIN: 2.15,
-  DOWN_LOOP: 11.5,
-  UP_LOOP: -11.5
+  UP_MAIN: -1.9,
+  DOWN_MAIN: 1.9,
+  DOWN_SIDING: 7.8,
+  UP_SIDING: -7.8,
+  DOWN_OUTER: 14.4,
+  UP_OUTER: -14.4
 };
 
-const ROUTE_STATIONS = [
-  { name: '博多', line: '鹿児島本線', z: 0, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '吉塚', line: '鹿児島本線', z: 1800, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '箱崎', line: '鹿児島本線', z: 3200, isTerminal: false, stopType: ['LOCAL'] },
-  { name: '千早', line: '鹿児島本線', z: 5400, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '香椎', line: '鹿児島本線', z: 7600, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '福工大前', line: '鹿児島本線', z: 10400, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '古賀', line: '鹿児島本線', z: 13800, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '福間', line: '鹿児島本線', z: 17200, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '東郷', line: '鹿児島本線', z: 21500, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '赤間', line: '鹿児島本線', z: 25600, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '折尾', line: '鹿児島本線', z: 34200, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '黒崎', line: '鹿児島本線', z: 39200, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '戸畑', line: '鹿児島本線', z: 44600, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '小倉', line: '鹿児島本線', z: 50200, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '南小倉', line: '日豊本線', z: 53800, isTerminal: false, stopType: ['LOCAL'] },
-  { name: '城野', line: '日豊本線', z: 56900, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '下曽根', line: '日豊本線', z: 62400, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '行橋', line: '日豊本線', z: 72000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '宇島', line: '日豊本線', z: 86500, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '中津', line: '日豊本線', z: 94200, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '柳ヶ浦', line: '日豊本線', z: 108500, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '宇佐', line: '日豊本線', z: 115200, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '杵築', line: '日豊本線', z: 132000, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '亀川', line: '日豊本線', z: 147500, isTerminal: false, stopType: ['RAPID', 'LOCAL'] },
-  { name: '別府', line: '日豊本線', z: 153200, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '西大分', line: '日豊本線', z: 161800, isTerminal: false, stopType: ['LOCAL'] },
-  { name: '大分', line: '日豊本線', z: 165600, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '鶴崎', line: '日豊本線', z: 173200, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '臼杵', line: '日豊本線', z: 196500, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '津久見', line: '日豊本線', z: 206400, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '佐伯', line: '日豊本線', z: 226800, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '延岡', line: '日豊本線', z: 285000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '日向市', line: '日豊本線', z: 306000, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '高鍋', line: '日豊本線', z: 339000, isTerminal: false, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '宮崎', line: '日豊本線', z: 368000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '南宮崎', line: '日豊本線', z: 370800, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '都城', line: '日豊本線', z: 418000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '隼人', line: '日豊本線', z: 459000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] },
-  { name: '鹿児島中央', line: '日豊本線', z: 488000, isTerminal: true, stopType: ['LIMITED', 'RAPID', 'LOCAL'] }
+const KYUSHU_LOOP_STATIONS = [
+  // ▼ 鹿児島本線（博多 → 小倉）
+  { name: '博多', kana: 'はかた', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '吉塚', kana: 'よしづか', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '箱崎', kana: 'はこざき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '千早', kana: 'ちはや', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '香椎', kana: 'かしい', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '九産大前', kana: 'きゅうさんだいまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '福工大前', kana: 'ふっこうだいまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '新宮中央', kana: 'しんぐうちゅうおう', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: 'ししぶ', kana: 'ししぶ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '古賀', kana: 'こが', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '千鳥', kana: 'ちどり', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '福間', kana: 'ふくま', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '東福間', kana: 'ひがしふくま', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '東郷', kana: 'とうごう', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '赤間', kana: 'あかま', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '教育大前', kana: 'きょういくだいまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '海老津', kana: 'えびつ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '遠賀川', kana: 'おんががわ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '水巻', kana: 'みずまき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '折尾', kana: 'おりお', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '陣原', kana: 'じんのはる', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '黒崎', kana: 'くろさき', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '八幡', kana: 'やはた', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: 'スペースワールド', kana: 'すぺーすわーるど', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '枝光', kana: 'えだみつ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '戸畑', kana: 'とばた', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '九州工大前', kana: 'きゅうしゅうこうだいまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '西小倉', kana: 'にしこくら', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '小倉', kana: 'こくら', line: '鹿児島本線', expressStop: true, isTerminal: true },
+
+  // ▼ 日豊本線（小倉 → 大分 → 宮崎 → 鹿児島中央）
+  { name: '西小倉', kana: 'にしこくら', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '南小倉', kana: 'みなみこくら', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '城野', kana: 'じょうの', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '安部山公園', kana: 'あべやまこうえん', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '下曽根', kana: 'しもそね', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '朽網', kana: 'くさみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '苅田', kana: 'かんだ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '小波瀬西工大前', kana: 'おばせにしこうだいまえ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '行橋', kana: 'ゆくはし', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '南行橋', kana: 'みなみゆくはし', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '新田原', kana: 'しんでんばる', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '築城', kana: 'ついき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '椎田', kana: 'しいだ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '豊前松江', kana: 'ぶぜんしょうえ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '宇島', kana: 'うのしま', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '三毛門', kana: 'みけかど', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '吉富', kana: 'よしとみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '中津', kana: 'なかつ', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '東中津', kana: 'ひがしなかつ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '今津', kana: 'いまづ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '天津', kana: 'あまつ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '豊前善光寺', kana: 'ぶぜんぜんこうじ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '柳ヶ浦', kana: 'やながうら', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '豊前長洲', kana: 'ぶぜんながす', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '宇佐', kana: 'うさ', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '西屋敷', kana: 'にしやしき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '立石', kana: 'たていし', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '中山香', kana: 'なかやまが', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '杵築', kana: 'きつき', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '大神', kana: 'おおが', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '日出', kana: 'ひじ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '暘谷', kana: 'ようこく', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '豊後豊岡', kana: 'ぶんごとよおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '亀川', kana: 'かめがわ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '別府大学', kana: 'べっぷだいがく', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '別府', kana: 'べっぷ', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '東別府', kana: 'ひがしべっぷ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '西大分', kana: 'にしおおいた', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '大分', kana: 'おおいた', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '牧', kana: 'まき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '高城', kana: 'たかじょう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '鶴崎', kana: 'つるさき', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '大在', kana: 'おおざい', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '坂ノ市', kana: 'さかのいち', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '幸崎', kana: 'こうざき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '佐志生', kana: 'さしう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '下ノ江', kana: 'したのえ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '熊崎', kana: 'くまさき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '上臼杵', kana: 'かみうすき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '臼杵', kana: 'うすき', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '津久見', kana: 'つくみ', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '日代', kana: 'ひしろ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '浅海井', kana: 'あざむい', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '狩生', kana: 'かりう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '海崎', kana: 'かいざき', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '佐伯', kana: 'さいき', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '上岡', kana: 'かみおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '直見', kana: 'なおみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '直川', kana: 'なおかわ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '重岡', kana: 'しげおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '宗太郎', kana: 'そうたろう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '市棚', kana: 'いちたな', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '北川', kana: 'きたがわ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '日向長井', kana: 'ひゅうがながい', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '北延岡', kana: 'きたのべおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '延岡', kana: 'のべおか', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '南延岡', kana: 'みなみのべおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '旭ヶ丘', kana: 'あさひがおか', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '土々呂', kana: 'ととろ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '門川', kana: 'かどがわ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '日向市', kana: 'ひゅうがし', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '財光寺', kana: 'ざいこうじ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '南日向', kana: 'みなみひゅうが', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '美々津', kana: 'みみつ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '東都農', kana: 'ひがしつの', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '都農', kana: 'つの', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '川南', kana: 'かわみなみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '高鍋', kana: 'たかなべ', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '日向新富', kana: 'ひゅうがしんとみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '佐土原', kana: 'さどわら', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '日向住吉', kana: 'ひゅうがすみよし', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '蓮ヶ池', kana: 'はすがいけ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '宮崎神宮', kana: 'みやざきじんぐう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '宮崎', kana: 'みやざき', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '南宮崎', kana: 'みなみみやざき', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '加納', kana: 'かのう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '清武', kana: 'きよたけ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '日向沓掛', kana: 'ひゅうがくつかけ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '田野', kana: 'たの', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '青井岳', kana: 'あおいだけ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '山之口', kana: 'やまのくち', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '餅原', kana: 'もちばる', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '三股', kana: 'みまた', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '都城', kana: 'みやこのじょう', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '西都城', kana: 'にしみやこのじょう', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '五十市', kana: 'いそいち', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '財部', kana: 'たからべ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '北俣', kana: 'きたまた', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '大隅大川原', kana: 'おおすみおおかわら', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '北永野田', kana: 'きたながのだ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '霧島神宮', kana: 'きりしまじんぐう', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '南霧島信号場', kana: 'みなみきりしま', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '国分', kana: 'こくぶ', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '隼人', kana: 'はやと', line: '日豊本線', expressStop: true, isTerminal: true },
+  { name: '加治木', kana: 'かじき', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '錦江', kana: 'きんこう', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '帖佐', kana: 'ちょうさ', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '姶良', kana: 'あいら', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '重富', kana: 'しげとみ', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '竜ヶ水', kana: 'りゅうがみず', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '仙巌園', kana: 'せんがんえん', line: '日豊本線', expressStop: false, isTerminal: false },
+  { name: '鹿児島', kana: 'かごしま', line: '日豊本線', expressStop: true, isTerminal: false },
+  { name: '鹿児島中央', kana: 'かごしまちゅうおう', line: '日豊本線', expressStop: true, isTerminal: true },
+
+  // ▼ 鹿児島本線・肥薩おれんじ鉄道線（鹿児島中央 → 川内 → 八代 → 熊本 → 博多）
+  { name: '広木', kana: 'ひろき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '上伊集院', kana: 'かみいじゅういん', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '薩摩松元', kana: 'さつままつもと', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '伊集院', kana: 'いじゅういん', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '東市来', kana: 'ひがしいちき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '湯之元', kana: 'ゆのもと', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '市来', kana: 'いちき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '神村学園前', kana: 'かみむらがくえんまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '串木野', kana: 'くしきの', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '木場茶屋', kana: 'こばんちゃや', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '隈之城', kana: 'くまのじょう', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '川内', kana: 'せんだい', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '上川内', kana: 'かみせんだい', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '草道', kana: 'くさみち', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '薩摩高城', kana: 'さつまたき', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '西方', kana: 'にしかた', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '薩摩大川', kana: 'さつまおおかわ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '牛ノ浜', kana: 'うしのはま', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '阿久根', kana: 'あくね', line: '肥薩おれんじ鉄道線', expressStop: true, isTerminal: false },
+  { name: '折口', kana: 'おりぐち', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '野田郷', kana: 'のだごう', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '高尾野', kana: 'たかおの', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '西出水', kana: 'にしいずみ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '出水', kana: 'いずみ', line: '肥薩おれんじ鉄道線', expressStop: true, isTerminal: true },
+  { name: '米ノ津', kana: 'こめのつ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '袋', kana: 'ふくろ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '水俣', kana: 'みなまた', line: '肥薩おれんじ鉄道線', expressStop: true, isTerminal: false },
+  { name: '新水俣', kana: 'しんみなまた', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '津奈木', kana: 'つなぎ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '湯浦', kana: 'ゆのうら', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '佐敷', kana: 'さしき', line: '肥薩おれんじ鉄道線', expressStop: true, isTerminal: false },
+  { name: '海浦', kana: 'うみのうら', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: 'たのうら御立岬公園', kana: 'たのうらおたちみさきこうえん', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '肥後田浦', kana: 'ひごたのうら', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '上田浦', kana: 'かみたのうら', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '肥後二見', kana: 'ひごふたみ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '日奈久温泉', kana: 'ひなぐおんせん', line: '肥薩おれんじ鉄道線', expressStop: true, isTerminal: false },
+  { name: '肥後高田', kana: 'ひごこうだ', line: '肥薩おれんじ鉄道線', expressStop: false, isTerminal: false },
+  { name: '八代', kana: 'やつしろ', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '新八代', kana: 'しんやつしろ', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '千丁', kana: 'せんちょう', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '有佐', kana: 'ありさ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '小川', kana: 'おがわ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '松橋', kana: 'まつばせ', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '宇土', kana: 'うと', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '富合', kana: 'とみあい', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '川尻', kana: 'かわしり', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '西熊本', kana: 'にしくまもと', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '熊本', kana: 'くまもと', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '上熊本', kana: 'かみくまもと', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '崇城大学前', kana: 'そうじょうだいがくまえ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '西里', kana: 'にしさと', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '植木', kana: 'うえき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '田原坂', kana: 'たばるざか', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '木葉', kana: 'このは', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '肥後伊倉', kana: 'ひごいくら', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '玉名', kana: 'たまな', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '大野下', kana: 'おおのしも', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '長洲', kana: 'ながす', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '南荒尾', kana: 'みなみあらお', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '荒尾', kana: 'あらお', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '大牟田', kana: 'おおむた', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '銀水', kana: 'ぎんすい', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '吉野', kana: 'よしの', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '渡瀬', kana: 'わたぜ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '南瀬高', kana: 'みなみせたか', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '瀬高', kana: 'せたか', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '筑後船小屋', kana: 'ちくごふなごや', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '羽犬塚', kana: 'はいぬづか', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '西牟田', kana: 'にしむた', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '荒木', kana: 'あらき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '久留米', kana: 'くるめ', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '肥前旭', kana: 'ひぜんあさひ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '鳥栖', kana: 'とす', line: '鹿児島本線', expressStop: true, isTerminal: true },
+  { name: '田代', kana: 'たしろ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '弥生が丘', kana: 'やよいがおか', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '基山', kana: 'きやま', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: 'けやき台', kana: 'けやきだい', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '原田', kana: 'はるだ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '天拝山', kana: 'てんぱいざん', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '二日市', kana: 'ふつかいち', line: '鹿児島本線', expressStop: true, isTerminal: false },
+  { name: '都府楼南', kana: 'とふろうみなみ', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '水城', kana: 'みずき', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '大野城', kana: 'おおのじょう', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '春日', kana: 'かすが', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '南福岡', kana: 'みなみふくおか', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '笹原', kana: 'ささばる', line: '鹿児島本線', expressStop: false, isTerminal: false },
+  { name: '竹下', kana: 'たけした', line: '鹿児島本線', expressStop: false, isTerminal: false }
 ];
 
 class ToshibaGTOSoundEngine {
@@ -554,6 +750,35 @@ class ToshibaGTOSoundEngine {
     slamOsc.stop(slamTime + 0.24);
   }
 
+  playHorn() {
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freqs = [311.13, 392.0];
+    freqs.forEach((f) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.03);
+      g.gain.setValueAtTime(0.18, now + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.72);
+
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.compressor);
+      g.connect(this.reverbSend);
+      osc.start(now);
+      osc.stop(now + 0.75);
+    });
+  }
+
   update(speedKmh, notch, doorsOpen) {
     if (!this.initialized || !this.ctx) return;
     if (this.ctx.state === 'suspended') {
@@ -647,13 +872,14 @@ class KyushuRailwaySim {
 
     this.soundEngine = new ToshibaGTOSoundEngine();
 
-    this.trainType = 'LIMITED';
+    this.trainType = 'express';
     this.numCars = 5;
     this.distance = 0;
     this.speedMs = 0;
     this.speedKmh = 0;
     this.notch = 0;
     this.doorsOpen = true;
+    this.stoppedCount = 0;
     this.lastStoppedStationIdx = 0;
 
     this.cameraMode = 0;
@@ -667,16 +893,12 @@ class KyushuRailwaySim {
     this.cabPitch = 0;
     this.cabBounce = 0;
 
-    this.stations = ROUTE_STATIONS.map((s, idx) => ({
-      ...s,
-      seq: idx,
-      assignedBansen: s.isTerminal ? '1番線' : (idx % 2 === 0 ? '1番線' : '2番線'),
-      built: false
-    }));
+    this.stations = [];
+    this.nextStationSpawnIndex = 0;
+    this.nextStationSpawnZ = 0;
 
     this.trackChunks = new Map();
     this.chunkLength = 120;
-    this.sceneryObjects = [];
     this.oncomingTrains = [];
     this.nextOncomingSpawn = 650;
 
@@ -686,8 +908,9 @@ class KyushuRailwaySim {
     this.initCabInterior();
     this.initTrackGeometryCache();
 
+    this.spawnStationsAhead(2800);
     this.setupEvents();
-    this.selectTrainType('LIMITED');
+    this.setTrainType('express');
 
     this.lastTime = performance.now();
     this.animate = this.animate.bind(this);
@@ -753,7 +976,6 @@ class KyushuRailwaySim {
     this.groundTex.wrapT = THREE.RepeatWrapping;
   }
 
-  // 線形を悪くしてカーブを大幅に増加（高低差 getTrackY は変更なし）
   getTrackCenterX(z) {
     return (
       Math.sin(z * 0.0036) * 118 +
@@ -763,7 +985,6 @@ class KyushuRailwaySim {
     );
   }
 
-  // 高低差は従来のまま維持
   getTrackY(z) {
     return (
       Math.sin(z * 0.00055) * 14 +
@@ -791,6 +1012,24 @@ class KyushuRailwaySim {
     return (y1 - y0) / (dz * 2);
   }
 
+  spawnStationsAhead(targetZ) {
+    while (this.nextStationSpawnZ <= targetZ) {
+      const base = KYUSHU_LOOP_STATIONS[this.nextStationSpawnIndex % KYUSHU_LOOP_STATIONS.length];
+      const seq = this.nextStationSpawnIndex;
+      const st = {
+        ...base,
+        seq,
+        z: this.nextStationSpawnZ,
+        assignedBansen: base.isTerminal ? '1番線' : (seq % 2 === 0 ? '1番線' : '2番線'),
+        built: false
+      };
+      this.stations.push(st);
+      this.nextStationSpawnIndex++;
+      const spacing = base.isTerminal ? 1950 : 1450;
+      this.nextStationSpawnZ += spacing;
+    }
+  }
+
   getPlayerTrackOffsetX(z) {
     const nextSt = this.getNextStation();
     if (!nextSt) return TRACK_X.DOWN_MAIN;
@@ -801,7 +1040,7 @@ class KyushuRailwaySim {
     const entryStart = nextSt.z - halfPlat - switchLen;
     const exitEnd = nextSt.z + halfPlat + switchLen;
 
-    const targetX = isStop ? TRACK_X.DOWN_LOOP : TRACK_X.DOWN_MAIN;
+    const targetX = isStop ? TRACK_X.DOWN_SIDING : TRACK_X.DOWN_MAIN;
     if (targetX === TRACK_X.DOWN_MAIN) return TRACK_X.DOWN_MAIN;
 
     if (z >= entryStart && z < nextSt.z - halfPlat) {
@@ -898,7 +1137,7 @@ class KyushuRailwaySim {
     ctx.font = 'bold 54px monospace';
     ctx.fillText(`${Math.round(this.speedKmh).toString().padStart(3, ' ')} km/h`, 18, 92);
 
-    const notchLabel = this.notch > 0 ? `P${this.notch}` : this.notch < 0 ? `B${Math.abs(this.notch)}` : 'N';
+    const notchLabel = this.notch > 0 ? `P${this.notch}` : this.notch === -8 ? 'EB' : this.notch < 0 ? `B${Math.abs(this.notch)}` : 'N';
     ctx.fillStyle = this.notch > 0 ? '#38bdf8' : this.notch < 0 ? '#f97316' : '#e2e8f0';
     ctx.font = 'bold 42px monospace';
     ctx.fillText(`NOTCH: ${notchLabel}`, 285, 88);
@@ -956,6 +1195,7 @@ class KyushuRailwaySim {
       }
     }
 
+    this.spawnStationsAhead(this.distance + 2800);
     this.stations.forEach((st) => {
       if (!st.built && Math.abs(st.z - this.distance) < 1600) {
         this.buildStation3D(st);
@@ -1105,10 +1345,45 @@ class KyushuRailwaySim {
     const group = new THREE.Group();
     const halfPlat = st.isTerminal ? 76 : 62;
     const platLen = halfPlat * 2;
+    const switchLen = 58;
 
     const platMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+    // 待避線（1番線ホーム側）の分岐レール＆バラスト描画
+    const sSegs = 24;
+    const sStart = st.z - halfPlat - switchLen;
+    const sEnd = st.z + halfPlat + switchLen;
+    const sDz = (sEnd - sStart) / sSegs;
+    for (let i = 0; i < sSegs; i++) {
+      const z0 = sStart + i * sDz;
+      const z1 = z0 + sDz;
+      const getSidingOffset = (z) => {
+        if (z < st.z - halfPlat) {
+          const t = (z - sStart) / switchLen;
+          return THREE.MathUtils.lerp(TRACK_X.DOWN_MAIN, TRACK_X.DOWN_SIDING, t * t * (3 - 2 * t));
+        }
+        if (z > st.z + halfPlat) {
+          const t = (z - (st.z + halfPlat)) / switchLen;
+          return THREE.MathUtils.lerp(TRACK_X.DOWN_SIDING, TRACK_X.DOWN_MAIN, t * t * (3 - 2 * t));
+        }
+        return TRACK_X.DOWN_SIDING;
+      };
+      const x0 = this.getTrackCenterX(z0) + getSidingOffset(z0);
+      const x1 = this.getTrackCenterX(z1) + getSidingOffset(z1);
+      const y0 = this.getTrackY(z0);
+      const y1 = this.getTrackY(z1);
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+      const yaw = Math.atan2(x1 - x0, z1 - z0);
+
+      [-0.533, 0.533].forEach((rOff) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, segLen + 0.12), this.railMat);
+        rail.position.set((x0 + x1) * 0.5 + rOff, (y0 + y1) * 0.5 + 0.14, (z0 + z1) * 0.5);
+        rail.rotation.y = yaw;
+        group.add(rail);
+      });
+    }
 
     const segs = 16;
     const dz = platLen / segs;
@@ -1121,8 +1396,8 @@ class KyushuRailwaySim {
       const cy = this.getTrackY(zMid);
       const yaw = this.getTrackYaw(zMid);
 
-      const platOffX = st.isTerminal ? 6.8 : 7.2;
-      const platW = st.isTerminal ? 5.6 : 4.2;
+      const platOffX = st.isTerminal ? 11.4 : 11.0;
+      const platW = st.isTerminal ? 4.8 : 3.8;
 
       const platSeg = new THREE.Mesh(new THREE.BoxGeometry(platW, 1.15, dz + 0.2), platMat);
       platSeg.position.set(cx + platOffX, cy + 0.52, zMid);
@@ -1154,15 +1429,15 @@ class KyushuRailwaySim {
     const sCtx = sCanvas.getContext('2d');
     sCtx.fillStyle = '#ffffff';
     sCtx.fillRect(0, 0, 512, 192);
-    sCtx.fillStyle = st.line === '鹿児島本線' ? '#dc2626' : '#0284c7';
+    sCtx.fillStyle = st.line === '鹿児島本線' ? '#dc2626' : st.line === '日豊本線' ? '#0284c7' : '#ea580c';
     sCtx.fillRect(0, 128, 512, 24);
     sCtx.fillStyle = '#0f172a';
-    sCtx.font = 'bold 64px "Hiragino Kaku Gothic ProN", sans-serif';
+    sCtx.font = 'bold 58px "Hiragino Kaku Gothic ProN", sans-serif';
     sCtx.textAlign = 'center';
-    sCtx.fillText(st.name, 256, 86);
+    sCtx.fillText(st.name, 256, 84);
     sCtx.fillStyle = '#334155';
-    sCtx.font = 'bold 26px sans-serif';
-    sCtx.fillText(st.line, 256, 178);
+    sCtx.font = 'bold 24px sans-serif';
+    sCtx.fillText(`${st.kana}  |  ${st.line}`, 256, 178);
 
     const signTex = new THREE.CanvasTexture(sCanvas);
     const signBoard = new THREE.Mesh(
@@ -1170,22 +1445,31 @@ class KyushuRailwaySim {
       new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
     );
     const sz = st.z + 18;
-    signBoard.position.set(this.getTrackCenterX(sz) + 6.8, this.getTrackY(sz) + 3.1, sz);
+    signBoard.position.set(this.getTrackCenterX(sz) + 11.2, this.getTrackY(sz) + 3.1, sz);
     signBoard.rotation.y = this.getTrackYaw(sz) + Math.PI;
     group.add(signBoard);
 
     // ローカル線等が分かれる主要駅の分岐演出（実際の地理・進行方向基準の左右分岐）
     const BRANCH_LINES = {
-      '鳥栖':     { label: '長崎本線 分岐',         dir: -1 },
-      '久留米':   { label: '久大本線 分岐',         dir:  1 },
-      '八代':     { label: '肥薩線 分岐',           dir:  1 },
-      '川内':     { label: '肥薩おれんじ鉄道 分岐', dir: -1 },
-      '隼人':     { label: '肥薩線 分岐',           dir:  1 },
-      '南宮崎':   { label: '日南線 分岐',           dir:  1 },
-      '大分':     { label: '久大・豊肥本線 分岐',   dir:  1 },
-      '小倉':     { label: '日豊本線 分岐',         dir:  1 },
-      '折尾':     { label: '筑豊本線(若松線) 分岐', dir: -1 },
-      '香椎':     { label: '香椎線(海の中道) 分岐', dir: -1 }
+      '香椎':   { label: '香椎線（海の中道方面）分岐', dir: -1 },
+      '折尾':   { label: '筑豊本線（若松線）分岐',     dir: -1 },
+      '小倉':   { label: '日豊本線・山陽本線 分岐',    dir:  1 },
+      '城野':   { label: '日田彦山線 分岐',            dir:  1 },
+      '行橋':   { label: '平成筑豊鉄道田川線 分岐',    dir:  1 },
+      '大分':   { label: '久大本線・豊肥本線 分岐',    dir:  1 },
+      '延岡':   { label: '旧高千穂線 分岐',            dir:  1 },
+      '佐土原': { label: '妻線方面 分岐',              dir:  1 },
+      '南宮崎': { label: '日南線（青島方面）分岐',     dir: -1 },
+      '都城':   { label: '吉都線（えびの高原線）分岐', dir:  1 },
+      '隼人':   { label: '肥薩線（吉松・人吉方面）分岐', dir: 1 },
+      '川内':   { label: '肥薩おれんじ鉄道 分岐',      dir: -1 },
+      '八代':   { label: '肥薩線（人吉方面）分岐',     dir:  1 },
+      '宇土':   { label: '三角線（あまくさみすみ線）分岐', dir: -1 },
+      '熊本':   { label: '豊肥本線（阿蘇方面）分岐',   dir:  1 },
+      '久留米': { label: '久大本線（日田・由布院方面）分岐', dir: 1 },
+      '鳥栖':   { label: '長崎本線（佐賀・長崎方面）分岐', dir: -1 },
+      '原田':   { label: '筑豊本線（原田線）分岐',     dir:  1 },
+      '吉塚':   { label: '篠栗線（福北ゆたか線）分岐', dir:  1 }
     };
 
     const branchInfo = BRANCH_LINES[st.name];
@@ -1202,7 +1486,7 @@ class KyushuRailwaySim {
         const bz = bStartZ + t * bLen;
         const bcx = this.getTrackCenterX(bz);
         const bcy = this.getTrackY(bz);
-        const curveOut = branchInfo.dir * (11.5 + Math.pow(t, 1.85) * 48.0);
+        const curveOut = branchInfo.dir * (12.5 + Math.pow(t, 1.85) * 48.0);
         const centerX = bcx + curveOut;
 
         bPos.push(centerX - 1.8, bcy + 0.05, bz, centerX + 1.8, bcy + 0.05, bz);
@@ -1211,7 +1495,7 @@ class KyushuRailwaySim {
         if (i < bSegs) {
           const zNext = bStartZ + ((i + 1) / bSegs) * bLen;
           const tNext = (i + 1) / bSegs;
-          const nextX = this.getTrackCenterX(zNext) + branchInfo.dir * (11.5 + Math.pow(tNext, 1.85) * 48.0);
+          const nextX = this.getTrackCenterX(zNext) + branchInfo.dir * (12.5 + Math.pow(tNext, 1.85) * 48.0);
           const nextY = this.getTrackY(zNext);
           const segLen = Math.hypot(nextX - centerX, zNext - bz);
           const yaw = Math.atan2(nextX - centerX, zNext - bz);
@@ -1236,27 +1520,27 @@ class KyushuRailwaySim {
       group.add(new THREE.Mesh(bGeo, branchBallastMat));
 
       const signZ = bStartZ + 12;
-      const scx = this.getTrackCenterX(signZ) + branchInfo.dir * 13.5;
+      const scx = this.getTrackCenterX(signZ) + branchInfo.dir * 14.5;
       const scy = this.getTrackY(signZ);
       const bCanvas = document.createElement('canvas');
-      bCanvas.width = 256;
+      bCanvas.width = 320;
       bCanvas.height = 96;
       const bCtx = bCanvas.getContext('2d');
       bCtx.fillStyle = '#0f172a';
-      bCtx.fillRect(0, 0, 256, 96);
+      bCtx.fillRect(0, 0, 320, 96);
       bCtx.strokeStyle = '#38bdf8';
       bCtx.lineWidth = 4;
-      bCtx.strokeRect(2, 2, 252, 92);
+      bCtx.strokeRect(2, 2, 316, 92);
       bCtx.fillStyle = '#38bdf8';
-      bCtx.font = 'bold 20px sans-serif';
+      bCtx.font = 'bold 18px sans-serif';
       bCtx.textAlign = 'center';
-      bCtx.fillText(branchInfo.dir > 0 ? '◀ LEFT BRANCH' : 'RIGHT BRANCH ▶', 128, 34);
+      bCtx.fillText(branchInfo.dir > 0 ? '◀ LEFT BRANCH' : 'RIGHT BRANCH ▶', 160, 32);
       bCtx.fillStyle = '#ffffff';
-      bCtx.font = 'bold 22px "Hiragino Kaku Gothic ProN", sans-serif';
-      bCtx.fillText(branchInfo.label, 128, 70);
+      bCtx.font = 'bold 20px "Hiragino Kaku Gothic ProN", sans-serif';
+      bCtx.fillText(branchInfo.label, 160, 68);
 
       const bBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 1.0),
+        new THREE.PlaneGeometry(3.0, 1.0),
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bCanvas), side: THREE.DoubleSide })
       );
       bBoard.position.set(scx, scy + 2.6, signZ);
@@ -1413,7 +1697,8 @@ class KyushuRailwaySim {
 
   isStoppingStation(st) {
     if (!st) return false;
-    return st.stopType.includes(this.trainType);
+    if (this.trainType === 'local') return true;
+    return !!st.expressStop;
   }
 
   updatePhysics(dt) {
@@ -1441,7 +1726,6 @@ class KyushuRailwaySim {
     this.speedMs = Math.max(0, Math.min(135 / 3.6, this.speedMs + (tractionAccel + gradeAccel - rollingDrag) * dt));
     this.speedKmh = this.speedMs * 3.6;
 
-    const prevDist = this.distance;
     this.distance += this.speedMs * dt;
 
     const railLen = 25.0;
@@ -1570,20 +1854,59 @@ class KyushuRailwaySim {
       else notchEl.textContent = 'N';
     }
 
+    const handleEl = document.getElementById('mascon-handle');
+    if (handleEl) {
+      const pct = ((this.notch + 8) / 13) * 100;
+      handleEl.style.top = `${pct}%`;
+    }
+
+    const odoEl = document.getElementById('odo-val');
+    if (odoEl) {
+      const alt = Math.round(this.getTrackY(this.distance));
+      odoEl.textContent = `${(this.distance / 1000).toFixed(1)} km / ${alt}m`;
+    }
+
+    const gradeEl = document.getElementById('grade-val');
+    if (gradeEl) {
+      const permil = Math.tan(this.getTrackPitch(this.distance)) * 1000;
+      gradeEl.textContent = `${permil >= 0 ? '+' : ''}${permil.toFixed(1)} ‰`;
+    }
+
+    const cantEl = document.getElementById('cant-val');
+    if (cantEl) {
+      const deg = THREE.MathUtils.radToDeg(this.cabRoll);
+      const curveLabel = Math.abs(deg) > 0.6 ? '振り子作動' : '直線';
+      cantEl.textContent = `${deg.toFixed(1)}° (${curveLabel})`;
+      cantEl.className = Math.abs(deg) > 0.6 ? 'gauge-val tilt-active' : 'gauge-val';
+    }
+
     const nextSt = this.getNextStation();
     if (nextSt) {
-      const stNameEl = document.getElementById('next-station-name');
-      const stDistEl = document.getElementById('next-station-dist');
-      const lineEl = document.getElementById('line-name');
-      const stopTypeEl = document.getElementById('stop-type-badge');
+      const isStop = this.isStoppingStation(nextSt);
+      const lineBadge = document.getElementById('line-badge');
+      if (lineBadge) {
+        lineBadge.textContent = `${nextSt.line}（複線・左側通行）`;
+        lineBadge.className = nextSt.line === '日豊本線' ? 'line-badge nippo' : 'line-badge';
+      }
 
-      if (stNameEl) stNameEl.textContent = nextSt.name;
+      const termBadge = document.getElementById('terminal-badge');
+      if (termBadge) {
+        termBadge.style.display = nextSt.isTerminal ? 'inline-block' : 'none';
+      }
+
+      const stNameEl = document.getElementById('next-station-name');
+      const stDistEl = document.getElementById('dist-to-next');
+      const stopTagEl = document.getElementById('stop-type-tag');
+      const trackValEl = document.getElementById('track-val');
+
+      if (stNameEl) stNameEl.textContent = `次駅：${nextSt.name}（${nextSt.kana}）`;
       if (stDistEl) stDistEl.textContent = `${Math.max(0, Math.round(nextSt.z - this.distance))} m`;
-      if (lineEl) lineEl.textContent = nextSt.line;
-      if (stopTypeEl) {
-        const isStop = this.isStoppingStation(nextSt);
-        stopTypeEl.textContent = isStop ? `停車 (${nextSt.assignedBansen})` : '通過';
-        stopTypeEl.className = isStop ? 'badge-stop' : 'badge-pass';
+      if (stopTagEl) {
+        stopTagEl.textContent = isStop ? `停車駅（${nextSt.assignedBansen}入線）` : '通過駅（本線通過）';
+        stopTagEl.className = isStop ? 'stop-tag stop' : 'stop-tag pass';
+      }
+      if (trackValEl) {
+        trackValEl.textContent = `${isStop ? nextSt.assignedBansen : '本線'} / ${this.stoppedCount}駅`;
       }
     }
   }
@@ -1607,16 +1930,23 @@ class KyushuRailwaySim {
     const nextSt = this.getNextStation();
 
     if (this.doorsOpen) {
-      if (nextSt && Math.abs(nextSt.z - this.distance) <= 15) {
+      if (nextSt && Math.abs(nextSt.z - this.distance) <= 15 && this.lastStoppedStationIdx !== nextSt.seq) {
         this.lastStoppedStationIdx = nextSt.seq;
+        this.stoppedCount++;
       }
-      if (btnDoor) btnDoor.textContent = 'ドア閉 [D]';
+      if (btnDoor) {
+        btnDoor.textContent = 'ドア閉 [D]';
+        btnDoor.classList.add('door-open');
+      }
       if (banner && nextSt) {
         banner.className = 'status-banner good';
         banner.textContent = `${nextSt.name}駅 ドア開扉中（ATS解除済）`;
       }
     } else {
-      if (btnDoor) btnDoor.textContent = 'ドア開 [D]';
+      if (btnDoor) {
+        btnDoor.textContent = 'ドア開 [D]';
+        btnDoor.classList.remove('door-open');
+      }
       if (banner) {
         banner.className = 'status-banner';
         banner.textContent = '戸閉完了！出発進行';
@@ -1625,16 +1955,32 @@ class KyushuRailwaySim {
     this.updateHUD();
   }
 
-  selectTrainType(type) {
+  setTrainType(type) {
     this.trainType = type;
-    document.querySelectorAll('.type-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.type === type);
-    });
+    const btnExp = document.getElementById('btn-express');
+    const btnLoc = document.getElementById('btn-local');
+    if (btnExp) btnExp.className = type === 'express' ? 'btn-mode active-exp' : 'btn-mode';
+    if (btnLoc) btnLoc.className = type === 'local' ? 'btn-mode active-loc' : 'btn-mode';
     this.updateHUD();
   }
 
-  toggleCameraView() {
+  soundHorn() {
+    this.soundEngine.playHorn();
+  }
+
+  cycleCamera() {
     this.cameraMode = (this.cameraMode + 1) % 2;
+  }
+
+  quickPassBoost() {
+    const nextSt = this.getNextStation();
+    if (!nextSt) return;
+    this.doorsOpen = false;
+    this.distance = Math.max(0, nextSt.z - 520);
+    this.speedMs = 60 / 3.6;
+    this.speedKmh = 60;
+    this.notch = 0;
+    this.updateHUD();
   }
 
   setupEvents() {
@@ -1649,15 +1995,15 @@ class KyushuRailwaySim {
     window.addEventListener('keydown', (e) => {
       this.soundEngine.init();
       switch (e.key.toLowerCase()) {
-        case 'z':
-        case 'arrowdown':
+        case 's':
+        case 'arrowup':
           this.setNotch(this.notch + 1);
           break;
-        case 'a':
-        case 'arrowup':
+        case 'w':
+        case 'arrowdown':
           this.setNotch(this.notch - 1);
           break;
-        case 's':
+        case 'n':
           this.setNotch(0);
           break;
         case 'q':
@@ -1666,30 +2012,34 @@ class KyushuRailwaySim {
         case 'd':
           this.toggleDoors();
           break;
+        case 'h':
+          this.soundHorn();
+          break;
         case 'c':
-          this.toggleCameraView();
+          this.cycleCamera();
           break;
       }
     });
 
-    document.querySelectorAll('.type-btn').forEach((btn) => {
-      btn.addEventListener('click', () => this.selectTrainType(btn.dataset.type));
-    });
-
-    const btnDoor = document.getElementById('btn-door');
-    if (btnDoor) btnDoor.addEventListener('click', () => this.toggleDoors());
-
-    const btnCam = document.getElementById('btn-cam');
-    if (btnCam) btnCam.addEventListener('click', () => this.toggleCameraView());
-
-    const btnUp = document.getElementById('btn-notch-up');
-    if (btnUp) btnUp.addEventListener('click', () => this.setNotch(this.notch + 1));
-
-    const btnDown = document.getElementById('btn-notch-down');
-    if (btnDown) btnDown.addEventListener('click', () => this.setNotch(this.notch - 1));
-
-    const btnNeutral = document.getElementById('btn-notch-n');
-    if (btnNeutral) btnNeutral.addEventListener('click', () => this.setNotch(0));
+    const track = document.getElementById('mascon-track');
+    if (track) {
+      const applyPointerY = (clientY) => {
+        const rect = track.getBoundingClientRect();
+        const ratio = THREE.MathUtils.clamp((clientY - rect.top) / rect.height, 0, 1);
+        const n = Math.round(ratio * 13 - 8);
+        this.setNotch(n);
+      };
+      let dragging = false;
+      track.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        track.setPointerCapture(e.pointerId);
+        applyPointerY(e.clientY);
+      });
+      track.addEventListener('pointermove', (e) => {
+        if (dragging) applyPointerY(e.clientY);
+      });
+      track.addEventListener('pointerup', () => { dragging = false; });
+    }
   }
 
   animate(now) {
@@ -1707,6 +2057,23 @@ class KyushuRailwaySim {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  window.sim = new KyushuRailwaySim();
-});
+let sim;
+function startSimulator() {
+  if (typeof THREE === 'undefined') {
+    const banner = document.getElementById('status-banner');
+    if (banner) {
+      banner.className = 'status-banner warn';
+      banner.textContent = 'Three.jsの読み込みに失敗しました。通信環境を確認してください。';
+    }
+    return;
+  }
+  if (!sim) {
+    sim = new KyushuRailwaySim();
+  }
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', startSimulator);
+} else {
+  startSimulator();
+}
