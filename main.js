@@ -714,7 +714,7 @@ class ToshibaGTOSoundEngine {
   }
 }
 // ==========================================
-// PART 2 / 4 : 運転台統合TIMS・路線＆トンネル生成
+// PART 2 / 4 : 運転台TIMS修正・トンネル＆路線生成
 // ==========================================
 class KyushuRailwaySim {
   constructor() {
@@ -745,7 +745,7 @@ class KyushuRailwaySim {
 
     this.cameraMode = 0;
     this.headYaw = 0;
-    this.headPitch = -0.045;
+    this.headPitch = -0.055;
 
     this.lastJointIndex = 0;
     this.pendingSecondAxleDist = null;
@@ -1018,16 +1018,19 @@ class KyushuRailwaySim {
     const sonicBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.55 });
     const accentYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.38, 0.78), deskMat);
-    desk.position.set(0, -0.56, 0.54);
-    desk.rotation.x = -0.18;
+    // 運転台デスク（視界の下部に収まりつつ前面視界を遮らない高さ）
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.36, 0.72), deskMat);
+    desk.position.set(0, -0.58, 0.62);
+    desk.rotation.x = -0.15;
     this.cabGroup.add(desk);
 
-    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.36, 0.38), panelMat);
-    meterHood.position.set(-0.08, -0.34, 0.60);
-    meterHood.rotation.x = -0.24;
+    // メーターフード（手前側に起こして全体が見える角度に配置）
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.36, 0.24), panelMat);
+    meterHood.position.set(-0.04, -0.35, 0.68);
+    meterHood.rotation.x = -0.32;
     this.cabGroup.add(meterHood);
 
+    // 運転台統合TIMS液晶モニター（視界の下部に全表示される位置・角度）
     this.cabMeterCanvas = document.createElement('canvas');
     this.cabMeterCanvas.width = 960;
     this.cabMeterCanvas.height = 320;
@@ -1035,25 +1038,27 @@ class KyushuRailwaySim {
     this.cabMeterTex = new THREE.CanvasTexture(this.cabMeterCanvas);
 
     const meterScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.38, 0.33),
+      new THREE.PlaneGeometry(1.28, 0.33),
       new THREE.MeshBasicMaterial({ map: this.cabMeterTex })
     );
-    meterScreen.position.set(-0.08, -0.33, 0.405);
-    meterScreen.rotation.x = -0.24;
+    meterScreen.position.set(-0.04, -0.34, 0.555);
+    meterScreen.rotation.x = 0.32;
     meterScreen.rotation.y = Math.PI;
     this.cabGroup.add(meterScreen);
 
-    const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.26), panelMat);
-    masconBase.position.set(-0.88, -0.40, 0.50);
+    // 左手マスコンハンドル
+    const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.24), panelMat);
+    masconBase.position.set(-0.84, -0.42, 0.58);
     this.cabGroup.add(masconBase);
 
     this.masconHandle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.07, 0.26, 0.07),
+      new THREE.BoxGeometry(0.07, 0.24, 0.07),
       new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 })
     );
-    this.masconHandle.position.set(-0.88, -0.32, 0.50);
+    this.masconHandle.position.set(-0.84, -0.34, 0.58);
     this.cabGroup.add(this.masconHandle);
 
+    // 883系ソニック 運転室ピラー＆サンバイザー
     const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.65, 0.15), sonicBlueMat);
     leftPillar.position.set(-1.14, 0.1, 0.75);
     leftPillar.rotation.z = -0.08;
@@ -1062,8 +1067,8 @@ class KyushuRailwaySim {
     rightPillar.position.set(1.14, 0.1, 0.75);
     rightPillar.rotation.z = 0.08;
 
-    const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.55, 0.10), panelMat);
-    centerPillar.position.set(0.16, 0.12, 0.82);
+    const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.55, 0.10), panelMat);
+    centerPillar.position.set(0.18, 0.12, 0.82);
 
     const roofVisor = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.18, 0.56), panelMat);
     roofVisor.position.set(0, 0.76, 0.65);
@@ -1276,7 +1281,7 @@ class KyushuRailwaySim {
     const group = new THREE.Group();
     const zStart = chunkIdx * this.chunkLength;
     const zEnd = zStart + this.chunkLength;
-    const segs = 12;
+    const segs = 16;
     const dz = this.chunkLength / segs;
 
     const gPos = [], gUvs = [], gIdx = [];
@@ -1313,7 +1318,7 @@ class KyushuRailwaySim {
 
         [TRACK_X.UP_MAIN, TRACK_X.DOWN_MAIN].forEach((laneX) => {
           [-0.533, 0.533].forEach((rOff) => {
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, segLen + 0.12), this.railMat);
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, segLen + 0.15), this.railMat);
             rail.position.set(midX + laneX + rOff, midY + 0.14, midZ);
             rail.rotation.order = 'YXZ';
             rail.rotation.y = yaw;
@@ -1321,7 +1326,7 @@ class KyushuRailwaySim {
             group.add(rail);
           });
 
-          const wire = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, segLen + 0.1), this.wireMat);
+          const wire = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, segLen + 0.15), this.wireMat);
           wire.position.set(midX + laneX, midY + 5.15, midZ);
           wire.rotation.order = 'YXZ';
           wire.rotation.y = yaw;
@@ -1338,16 +1343,17 @@ class KyushuRailwaySim {
           group.add(seawall);
         }
 
+        // トンネル（複線全体を360度密閉するアーチ覆工＋両側照明＋山塊）
         if (segMode === 'TUNNEL') {
-          const tunnelArch = new THREE.Mesh(
-            new THREE.CylinderGeometry(5.6, 5.6, segLen + 0.35, 16, 1, true, 0, Math.PI),
+          const tunnelTube = new THREE.Mesh(
+            new THREE.CylinderGeometry(6.4, 6.4, segLen + 0.85, 20, 1, true),
             this.tunnelWallMat
           );
-          tunnelArch.rotation.order = 'YXZ';
-          tunnelArch.rotation.y = yaw;
-          tunnelArch.rotation.x = Math.PI / 2 + pitch;
-          tunnelArch.position.set(midX, midY + 0.8, midZ);
-          group.add(tunnelArch);
+          tunnelTube.rotation.order = 'YXZ';
+          tunnelTube.rotation.y = yaw;
+          tunnelTube.rotation.x = Math.PI / 2 + pitch;
+          tunnelTube.position.set(midX, midY + 1.2, midZ);
+          group.add(tunnelTube);
 
           if (prevMode !== 'TUNNEL' || nextMode !== 'TUNNEL') {
             const portalZ = prevMode !== 'TUNNEL' ? z : zNext;
@@ -1358,28 +1364,30 @@ class KyushuRailwaySim {
             portalGroup.position.set(pcx, pcy, portalZ);
             portalGroup.rotation.y = pyaw;
 
-            const topWall = new THREE.Mesh(new THREE.BoxGeometry(15.0, 4.2, 1.8), this.tunnelPortalMat);
-            topWall.position.set(0, 7.6, 0);
-            const leftWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 9.6, 1.8), this.tunnelPortalMat);
-            leftWing.position.set(-6.4, 4.6, 0);
-            const rightWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 9.6, 1.8), this.tunnelPortalMat);
-            rightWing.position.set(6.4, 4.6, 0);
+            const topWall = new THREE.Mesh(new THREE.BoxGeometry(18.0, 5.5, 2.2), this.tunnelPortalMat);
+            topWall.position.set(0, 8.2, 0);
+            const leftWing = new THREE.Mesh(new THREE.BoxGeometry(3.5, 11.0, 2.2), this.tunnelPortalMat);
+            leftWing.position.set(-7.2, 5.0, 0);
+            const rightWing = new THREE.Mesh(new THREE.BoxGeometry(3.5, 11.0, 2.2), this.tunnelPortalMat);
+            rightWing.position.set(7.2, 5.0, 0);
             portalGroup.add(topWall, leftWing, rightWing);
             group.add(portalGroup);
           }
 
           if (i % 2 === 0) {
-            [-5.0, 5.0].forEach((lx) => {
+            const cosY = Math.cos(yaw);
+            const sinY = Math.sin(yaw);
+            [-5.2, 5.2].forEach((lx) => {
               const lamp = new THREE.Mesh(this.geoTunnelLamp, this.tunnelLightMat);
-              lamp.position.set(midX + lx, midY + 3.4, midZ);
+              lamp.position.set(midX + lx * cosY, midY + 3.6, midZ - lx * sinY);
               lamp.rotation.y = yaw;
               group.add(lamp);
             });
           }
 
-          if (i % 4 === 0) {
-            const mountain = new THREE.Mesh(new THREE.ConeGeometry(88, 68, 9), this.mountainMat);
-            mountain.position.set(midX, midY + 38, midZ);
+          if (i % 3 === 0) {
+            const mountain = new THREE.Mesh(new THREE.ConeGeometry(110, 78, 10), this.mountainMat);
+            mountain.position.set(midX, midY + 36, midZ);
             group.add(mountain);
           }
         }
@@ -1490,7 +1498,7 @@ class KyushuRailwaySim {
     return group;
   }
   // ==========================================
-// PART 3 / 4 : 駅・対向ホーム・高架駅・ローカル線分岐
+// PART 3 / 4 : カーブ追従駅ビル＆ホーム・ローカル線分岐
 // ==========================================
   createDepartureBoardTexture(st) {
     const canvas = document.createElement('canvas');
@@ -1572,7 +1580,7 @@ class KyushuRailwaySim {
         return targetOffsetX;
       };
 
-      const sSegs = 24;
+      const sSegs = 28;
       const sDz = (sEnd - sStart) / sSegs;
       for (let i = 0; i < sSegs; i++) {
         const z0 = sStart + i * sDz;
@@ -1585,7 +1593,7 @@ class KyushuRailwaySim {
         const yaw = Math.atan2(x1 - x0, z1 - z0);
 
         [-0.533, 0.533].forEach((rOff) => {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, segLen + 0.12), this.railMat);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, segLen + 0.16), this.railMat);
           rail.position.set((x0 + x1) * 0.5 + rOff, (y0 + y1) * 0.5 + 0.14, (z0 + z1) * 0.5);
           rail.rotation.y = yaw;
           group.add(rail);
@@ -1606,17 +1614,58 @@ class KyushuRailwaySim {
     buildSidingTrack(TRACK_X.DOWN_SIDING);
     if (st.isTerminal) buildSidingTrack(TRACK_X.DOWN_OUTER);
 
-    // 主要駅（高架駅ビル突入構造・高架橋脚・入口ポータル枠）
+    // 主要駅（カーブに沿って分割配置される高架駅ビル突入構造）
     if (st.isTerminal) {
-      const zMidSt = st.z;
-      const cxMid = this.getTrackCenterX(zMidSt);
-      const cyMid = this.getTrackY(zMidSt);
-      const yawMid = this.getTrackYaw(zMidSt);
+      const stationBldgMat = new THREE.MeshLambertMaterial({ map: this.stationBldgTex });
+      const darkInteriorMat = new THREE.MeshLambertMaterial({ color: 0x0f172a, side: THREE.DoubleSide });
+      const ceilingLightMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
 
-      const viaductSlab = new THREE.Mesh(new THREE.BoxGeometry(38, 1.8, platLen + 140), this.concreteMat);
-      viaductSlab.position.set(cxMid + 2.0, cyMid - 0.95, zMidSt);
-      viaductSlab.rotation.y = yawMid;
-      group.add(viaductSlab);
+      const bSegs = 14;
+      const bTotalLen = platLen + 28;
+      const bStartZ = st.z - bTotalLen * 0.5;
+      const bDz = bTotalLen / bSegs;
+
+      for (let i = 0; i < bSegs; i++) {
+        const z0 = bStartZ + i * bDz;
+        const z1 = z0 + bDz;
+        const cx0 = this.getTrackCenterX(z0);
+        const cx1 = this.getTrackCenterX(z1);
+        const cy0 = this.getTrackY(z0);
+        const cy1 = this.getTrackY(z1);
+        const segLen = Math.hypot(cx1 - cx0, z1 - z0);
+        const yaw = Math.atan2(cx1 - cx0, z1 - z0);
+        const segGrp = new THREE.Group();
+        segGrp.position.set((cx0 + cx1) * 0.5 + 2.5, (cy0 + cy1) * 0.5, (z0 + z1) * 0.5);
+        segGrp.rotation.y = yaw;
+
+        const viaductSlab = new THREE.Mesh(new THREE.BoxGeometry(38, 1.8, segLen + 1.4), this.concreteMat);
+        viaductSlab.position.set(-0.5, -0.95, 0);
+        const upperTower = new THREE.Mesh(new THREE.BoxGeometry(46, 34, segLen + 1.6), stationBldgMat);
+        upperTower.position.set(0, 24.5, 0);
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(8, 12, segLen + 1.6), stationBldgMat);
+        leftWall.position.set(-20, 4.5, 0);
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(10, 12, segLen + 1.6), stationBldgMat);
+        rightWall.position.set(20, 4.5, 0);
+        const concourseCeiling = new THREE.Mesh(new THREE.BoxGeometry(36, 1.2, segLen + 1.6), darkInteriorMat);
+        concourseCeiling.position.set(0, 7.2, 0);
+
+        segGrp.add(viaductSlab, upperTower, leftWall, rightWall, concourseCeiling);
+
+        [-4.2, 3.8, 9.5].forEach((lx) => {
+          const lightBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, segLen * 0.72), ceilingLightMat);
+          lightBar.position.set(lx, 6.52, 0);
+          segGrp.add(lightBar);
+        });
+
+        if (i === 0 || i === bSegs - 1) {
+          const portalZ = i === 0 ? -segLen * 0.5 : segLen * 0.5;
+          const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(38, 2.4, 2.2), stationBldgMat);
+          headerBeam.position.set(0, 7.6, portalZ);
+          segGrp.add(headerBeam);
+        }
+
+        group.add(segGrp);
+      }
 
       for (let pz = st.z - halfPlat - 40; pz <= st.z + halfPlat + 40; pz += 28) {
         const pcx = this.getTrackCenterX(pz);
@@ -1629,96 +1678,66 @@ class KyushuRailwaySim {
           group.add(pier);
         });
       }
-
-      const bldgGroup = new THREE.Group();
-      bldgGroup.position.set(cxMid + 2.5, cyMid, zMidSt);
-      bldgGroup.rotation.y = yawMid;
-
-      const stationBldgMat = new THREE.MeshLambertMaterial({ map: this.stationBldgTex });
-      const darkInteriorMat = new THREE.MeshLambertMaterial({ color: 0x0f172a, side: THREE.DoubleSide });
-      const ceilingLightMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-
-      const upperTower = new THREE.Mesh(new THREE.BoxGeometry(46, 34, platLen + 26), stationBldgMat);
-      upperTower.position.set(0, 24.5, 0);
-      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(8, 12, platLen + 26), stationBldgMat);
-      leftWall.position.set(-20, 4.5, 0);
-      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(10, 12, platLen + 26), stationBldgMat);
-      rightWall.position.set(20, 4.5, 0);
-      const concourseCeiling = new THREE.Mesh(new THREE.BoxGeometry(36, 1.2, platLen + 24), darkInteriorMat);
-      concourseCeiling.position.set(0, 7.2, 0);
-      bldgGroup.add(upperTower, leftWall, rightWall, concourseCeiling);
-
-      for (let lz = -halfPlat + 10; lz <= halfPlat - 10; lz += 14) {
-        [-4.2, 3.8, 9.5].forEach((lx) => {
-          const lightBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 7.5), ceilingLightMat);
-          lightBar.position.set(lx, 6.52, lz);
-          bldgGroup.add(lightBar);
-        });
-      }
-
-      [-halfPlat - 13, halfPlat + 13].forEach((portalZ) => {
-        const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(38, 2.4, 2.2), stationBldgMat);
-        headerBeam.position.set(0, 7.6, portalZ);
-        bldgGroup.add(headerBeam);
-      });
-
-      group.add(bldgGroup);
     }
 
-    // 整ったホーム形状生成（天板・縁石・黄色点字ブロック・上屋・転落防止柵・両端スロープ）
+    // カーブに滑らかに沿う高精細ホーム生成
     const buildFormattedPlatform = (platOffX, platW, hasBothEdges, hasBackFence) => {
-      const segs = 16;
+      const segs = 28;
       const dz = platLen / segs;
       for (let i = 0; i < segs; i++) {
-        const zMid = st.z - halfPlat + (i + 0.5) * dz;
-        const cx = this.getTrackCenterX(zMid);
-        const cy = this.getTrackY(zMid);
-        const yaw = this.getTrackYaw(zMid);
+        const z0 = st.z - halfPlat + i * dz;
+        const z1 = z0 + dz;
+        const x0 = this.getTrackCenterX(z0) + platOffX;
+        const x1 = this.getTrackCenterX(z1) + platOffX;
+        const y0 = this.getTrackY(z0);
+        const y1 = this.getTrackY(z1);
+        const segLen = Math.hypot(x1 - x0, z1 - z0);
+        const yaw = Math.atan2(x1 - x0, z1 - z0);
+        const segGrp = new THREE.Group();
+        segGrp.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+        segGrp.rotation.y = yaw;
 
-        const bodySeg = new THREE.Mesh(new THREE.BoxGeometry(platW - 0.18, 1.05, dz + 0.15), platMat);
-        bodySeg.position.set(cx + platOffX, cy + 0.48, zMid);
-        bodySeg.rotation.y = yaw;
+        const bodySeg = new THREE.Mesh(new THREE.BoxGeometry(platW - 0.18, 1.05, segLen + 0.55), platMat);
+        bodySeg.position.set(0, 0.48, 0);
 
-        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(platW + 0.12, 0.12, dz + 0.15), platTopMat);
-        topDeck.position.set(cx + platOffX, cy + 1.06, zMid);
-        topDeck.rotation.y = yaw;
-        group.add(bodySeg, topDeck);
+        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(platW + 0.12, 0.12, segLen + 0.55), platTopMat);
+        topDeck.position.set(0, 1.06, 0);
+        segGrp.add(bodySeg, topDeck);
 
         const edgeSides = hasBothEdges ? [-1, 1] : [1];
         edgeSides.forEach((edgeSide) => {
-          const yLine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, dz + 0.15), yellowLineMat);
-          yLine.position.set(cx + platOffX + edgeSide * (platW * 0.5 - 0.28), cy + 1.13, zMid);
-          yLine.rotation.y = yaw;
-          group.add(yLine);
+          const yLine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, segLen + 0.55), yellowLineMat);
+          yLine.position.set(edgeSide * (platW * 0.5 - 0.28), 1.13, 0);
+          segGrp.add(yLine);
         });
 
         if (hasBackFence) {
-          const backFence = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, dz + 0.15), fenceMat);
-          backFence.position.set(cx + platOffX - (platW * 0.5 - 0.08), cy + 1.68, zMid);
-          backFence.rotation.y = yaw;
-          group.add(backFence);
+          const backFence = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, segLen + 0.55), fenceMat);
+          backFence.position.set(-(platW * 0.5 - 0.08), 1.68, 0);
+          segGrp.add(backFence);
         }
 
-        if (!st.isTerminal && i >= 3 && i <= segs - 4) {
-          const roof = new THREE.Mesh(new THREE.BoxGeometry(platW + 0.7, 0.20, dz + 0.16), roofMat);
-          roof.position.set(cx + platOffX, cy + 4.35, zMid);
-          roof.rotation.y = yaw;
-          group.add(roof);
+        if (!st.isTerminal && i >= 5 && i <= segs - 6) {
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(platW + 0.7, 0.20, segLen + 0.55), roofMat);
+          roof.position.set(0, 4.35, 0);
+          segGrp.add(roof);
         }
-        if (i % 3 === 0) {
+        if (i % 5 === 2) {
           const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 4.7, 8), roofMat);
-          pillar.position.set(cx + platOffX, cy + 3.4, zMid);
-          group.add(pillar);
+          pillar.position.set(0, 3.4, 0);
+          segGrp.add(pillar);
         }
+
+        group.add(segGrp);
       }
 
       [-1, 1].forEach((endDir) => {
         const endZ = st.z + endDir * (halfPlat + 1.5);
-        const ecx = this.getTrackCenterX(endZ);
+        const ecx = this.getTrackCenterX(endZ) + platOffX;
         const ecy = this.getTrackY(endZ);
         const eyaw = this.getTrackYaw(endZ);
         const slope = new THREE.Mesh(new THREE.BoxGeometry(platW, 0.65, 3.0), platTopMat);
-        slope.position.set(ecx + platOffX, ecy + 0.35, endZ);
+        slope.position.set(ecx, ecy + 0.35, endZ);
         slope.rotation.order = 'YXZ';
         slope.rotation.y = eyaw;
         slope.rotation.x = endDir * 0.25;
@@ -2316,7 +2335,6 @@ class KyushuRailwaySim {
       this.cabBounce = -0.011 * Math.min(1.0, this.speedKmh / 90);
     }
 
-    // 振り子の向きを修正（カーブ内側へ正しく傾くように設定）
     const curv = this.getTrackCurvature(this.distance);
     const targetRoll = THREE.MathUtils.clamp(curv * this.speedMs * this.speedMs * 0.045, -0.075, 0.075);
     this.cabRoll = THREE.MathUtils.lerp(this.cabRoll, targetRoll, Math.min(1, dt * 6));
