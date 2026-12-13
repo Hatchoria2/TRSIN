@@ -748,7 +748,7 @@ class KyushuRailwaySim {
 
     this.cameraMode = 0;
     this.headYaw = 0;
-    this.headPitch = -0.055;
+    this.headPitch = -0.085;
 
     this.lastJointIndex = 0;
     this.pendingSecondAxleDist = null;
@@ -1040,16 +1040,16 @@ class KyushuRailwaySim {
     const sonicBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.55 });
     const accentYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // 運転台デスク本体（視界を遮らず計器盤がしっかり見える高さ）
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.32, 0.72), deskMat);
-    desk.position.set(0, -0.58, 0.65);
-    desk.rotation.x = -0.14;
+    // 運転台デスク本体（視界を遮らず計器盤がしっかり見える高さ・奥行き）
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.34, 0.85), deskMat);
+    desk.position.set(0, -0.52, 0.96);
+    desk.rotation.x = -0.12;
     this.cabGroup.add(desk);
 
-    // 計器フード＆モニター枠（カメラ手前に少し傾け、下端まで画面内に収める）
-    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 0.22), panelMat);
-    meterHood.position.set(0.02, -0.34, 0.70);
-    meterHood.rotation.x = -0.34;
+    // 計器フード＆モニター枠（カメラ正面から全体が収まる角度・距離に配置）
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.42, 0.20), panelMat);
+    meterHood.position.set(0.04, -0.25, 1.05);
+    meterHood.rotation.x = -0.38;
     this.cabGroup.add(meterHood);
 
     this.cabMeterCanvas = document.createElement('canvas');
@@ -1059,21 +1059,21 @@ class KyushuRailwaySim {
     this.cabMeterTex = new THREE.CanvasTexture(this.cabMeterCanvas);
 
     const meterScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.36, 0.34),
+      new THREE.PlaneGeometry(1.40, 0.38),
       new THREE.MeshBasicMaterial({ map: this.cabMeterTex })
     );
-    meterScreen.position.set(0.02, -0.33, 0.585);
-    meterScreen.rotation.x = 0.34;
+    meterScreen.position.set(0.04, -0.24, 0.94);
+    meterScreen.rotation.x = 0.38;
     meterScreen.rotation.y = Math.PI;
     this.cabGroup.add(meterScreen);
 
     // 左側ワンハンドルマスコン（黄色の握りグリップ付き）
-    const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.28), panelMat);
-    masconBase.position.set(-0.84, -0.40, 0.62);
+    const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.30), panelMat);
+    masconBase.position.set(-0.82, -0.34, 0.90);
     this.cabGroup.add(masconBase);
 
     this.masconHandle = new THREE.Group();
-    this.masconHandle.position.set(-0.84, -0.33, 0.62);
+    this.masconHandle.position.set(-0.82, -0.27, 0.90);
     const shaft = new THREE.Mesh(
       new THREE.BoxGeometry(0.06, 0.20, 0.06),
       new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 })
@@ -1532,8 +1532,10 @@ class KyushuRailwaySim {
           }
 
           if (i % 3 === 0) {
-            group.add(this.createMountainRidge(midX - 24, midY - 2, midZ, 125, 92, midZ * 0.01, false));
-            group.add(this.createMountainRidge(midX + 32, midY - 2, midZ + 18, 135, 98, midZ * 0.02 + 1.5, false));
+            const safeLeftX = midX - 195;
+            const safeRightX = midX + 205;
+            group.add(this.createMountainRidge(safeLeftX, midY - 6, midZ, 125, 92, midZ * 0.01, false));
+            group.add(this.createMountainRidge(safeRightX, midY - 6, midZ + 18, 135, 98, midZ * 0.02 + 1.5, false));
           }
         }
 
@@ -1614,10 +1616,10 @@ class KyushuRailwaySim {
         poleGrp.rotation.y = yaw;
         group.add(poleGrp);
 
-        if (pz % 120 === 0) {
-          group.add(this.createMountainRidge(cx + 185, cy - 4, pz + 30, 145, 115, pz * 0.013, true));
+        if (pz % 120 === 0 && mode !== 'STATION_ZONE') {
+          group.add(this.createMountainRidge(cx + 225, cy - 6, pz + 30, 145, 115, pz * 0.013, true));
           if (mode !== 'COASTAL') {
-            group.add(this.createMountainRidge(cx - 195, cy - 4, pz + 50, 155, 125, pz * 0.017 + 2.1, true));
+            group.add(this.createMountainRidge(cx - 235, cy - 6, pz + 50, 155, 125, pz * 0.017 + 2.1, true));
           }
         }
 
@@ -2782,12 +2784,45 @@ class KyushuRailwaySim {
     }
   }
 
+  updateHudControls() {
+    const handle = document.getElementById('mascon-handle');
+    if (handle) {
+      // notch: -8 (EB, top 0%) to +5 (P5, bottom 100%)
+      const ratio = (5 - this.notch) / 13;
+      const pct = THREE.MathUtils.clamp(ratio * 84 + 4, 4, 88);
+      handle.style.top = `${pct}%`;
+    }
+
+    document.querySelectorAll('.notch-item').forEach((el) => {
+      const targetN = Number(el.getAttribute('data-n'));
+      const isMatch =
+        targetN === this.notch ||
+        (targetN === -4 && this.notch < 0 && this.notch > -8) ||
+        (targetN === 3 && this.notch > 0 && this.notch < 5);
+      el.classList.toggle('active-n', isMatch);
+    });
+
+    const btnExp = document.getElementById('btn-express');
+    const btnLoc = document.getElementById('btn-local');
+    if (btnExp && btnLoc) {
+      btnExp.classList.toggle('active-exp', this.trainType === 'express');
+      btnLoc.classList.toggle('active-loc', this.trainType === 'local');
+    }
+
+    const btnDoor = document.getElementById('btn-door');
+    if (btnDoor) {
+      btnDoor.textContent = this.doorsOpen ? 'ドア閉 [D]' : 'ドア開 [D]';
+      btnDoor.classList.toggle('open', this.doorsOpen);
+    }
+  }
+
   setNotch(n) {
     this.soundEngine.init();
     const clamped = THREE.MathUtils.clamp(n, -8, 5);
     if (this.doorsOpen && clamped > 0) return;
     this.notch = clamped;
     this.updateCabMeterTexture();
+    this.updateHudControls();
   }
 
   toggleDoors() {
@@ -2809,11 +2844,13 @@ class KyushuRailwaySim {
       this.statusMessage = '戸閉完了！[↑/S]でP力行可能（出発進行）';
     }
     this.updateCabMeterTexture();
+    this.updateHudControls();
   }
 
   setTrainType(type) {
     this.trainType = type;
     this.updateCabMeterTexture();
+    this.updateHudControls();
   }
 
   soundHorn() {
@@ -2832,6 +2869,8 @@ class KyushuRailwaySim {
     this.speedMs = 60 / 3.6;
     this.speedKmh = 60;
     this.notch = 0;
+    this.updateCabMeterTexture();
+    this.updateHudControls();
   }
 
   setupEvents() {
