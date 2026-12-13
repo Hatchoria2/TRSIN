@@ -10,48 +10,13 @@
 <body>
   <div id="canvas-container"></div>
 
-  <div class="hud-top">
-    <div class="station-card">
-      <div class="badges">
-        <span id="line-badge" class="line-badge">鹿児島本線（複線・左側通行）</span>
-        <span id="terminal-badge" class="terminal-badge">主要駅</span>
-        <span id="scenery-badge" class="scenery-badge">沿線：市街地</span>
-      </div>
-      <div class="next-station-row">
-        <span id="next-station-name">次駅：博多（はかた）</span>
-        <span id="dist-to-next">0 m</span>
-      </div>
-      <div id="stop-type-tag" class="stop-tag stop">停車駅（1番線入線）</div>
-    </div>
-
-    <div id="status-banner" class="status-banner">883系ソニック運転中（[↑/S]加速 [↓/W]ブレーキ [D]ドア）</div>
-
-    <div class="telemetry-card">
-      <div class="telemetry-row"><span>走行距離 / 標高</span><span id="odo-val" class="gauge-val">0.0 km / 22m</span></div>
-      <div class="telemetry-row"><span>勾配</span><span id="grade-val" class="gauge-val">+0.0 ‰</span></div>
-      <div class="telemetry-row"><span>カント / 曲線</span><span id="cant-val" class="gauge-val">0.0° (直線)</span></div>
-      <div class="telemetry-row"><span>番線 / 停車数</span><span id="track-val" class="gauge-val">1番線 / 0駅</span></div>
-    </div>
-  </div>
-
+  <!-- 画面上の情報オーバーレイは廃止し、すべて3D運転台メーターに集約 -->
   <div class="hud-bottom">
-    <div class="panel-box meter-box">
-      <div class="speed-block">
-        <div class="speed-label">SPEED</div>
-        <div id="speed-display">0</div>
-        <div class="speed-unit">km/h</div>
-      </div>
-      <div class="notch-block">
-        <div class="speed-label">NOTCH</div>
-        <div id="notch-display">N</div>
-      </div>
-    </div>
-
     <div class="panel-box controls-box">
       <div class="btn-row">
         <button id="btn-express" class="btn-mode active-exp" onclick="sim && sim.setTrainType('express')">特急ソニック</button>
         <button id="btn-local" class="btn-mode" onclick="sim && sim.setTrainType('local')">普通列車</button>
-        <button id="btn-door" class="btn-door door-open" onclick="sim && sim.toggleDoors()">ドア開閉 [D]</button>
+        <button id="btn-door" class="btn-door" onclick="sim && sim.toggleDoors()">ドア開 [D]</button>
       </div>
       <div class="btn-row">
         <button onclick="sim && sim.setNotch(sim.notch - 1)">減速 [W/↓]</button>
