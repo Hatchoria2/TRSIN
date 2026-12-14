@@ -748,7 +748,7 @@ class KyushuRailwaySim {
 
     this.cameraMode = 0;
     this.headYaw = 0;
-    this.headPitch = -0.135;
+    this.headPitch = -0.125;
 
     this.lastJointIndex = 0;
     this.pendingSecondAxleDist = null;
@@ -1040,16 +1040,16 @@ class KyushuRailwaySim {
     const sonicBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.55 });
     const accentYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // 運転台デスク本体（カメラ前方 +Z に配置し、計器盤が画面下部に収まるレイアウト）
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.36, 0.90), deskMat);
-    desk.position.set(0, -0.54, 0.88);
-    desk.rotation.x = -0.16;
+    // 運転台デスク本体（計器盤の手前側を低くし、計器画面を一切遮らない形状）
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.26, 0.82), deskMat);
+    desk.position.set(0, -0.56, 0.94);
+    desk.rotation.x = 0.12;
     this.cabGroup.add(desk);
 
-    // 計器フード＆モニター枠（画面下部に全体が収まる位置・サイズに最適化）
-    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.44, 0.22), panelMat);
-    meterHood.position.set(0.02, -0.30, 1.04);
-    meterHood.rotation.x = -0.32;
+    // 計器フード＆モニター枠（画面下部HUDの上に全画面がくっきり収まる位置・角度）
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.38, 0.16), panelMat);
+    meterHood.position.set(0.02, -0.28, 1.06);
+    meterHood.rotation.x = -0.26;
     this.cabGroup.add(meterHood);
 
     this.cabMeterCanvas = document.createElement('canvas');
@@ -1059,21 +1059,21 @@ class KyushuRailwaySim {
     this.cabMeterTex = new THREE.CanvasTexture(this.cabMeterCanvas);
 
     const meterScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.50, 0.40),
+      new THREE.PlaneGeometry(1.42, 0.35),
       new THREE.MeshBasicMaterial({ map: this.cabMeterTex })
     );
-    meterScreen.position.set(0.02, -0.29, 0.92);
-    meterScreen.rotation.x = 0.32;
+    meterScreen.position.set(0.02, -0.27, 0.97);
+    meterScreen.rotation.x = 0.26;
     meterScreen.rotation.y = Math.PI;
     this.cabGroup.add(meterScreen);
 
     // 左側ワンハンドルマスコン（黄色の握りグリップ付き）
     const masconBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.30), panelMat);
-    masconBase.position.set(-0.86, -0.38, 0.86);
+    masconBase.position.set(-0.92, -0.44, 0.88);
     this.cabGroup.add(masconBase);
 
     this.masconHandle = new THREE.Group();
-    this.masconHandle.position.set(-0.86, -0.31, 0.86);
+    this.masconHandle.position.set(-0.92, -0.37, 0.88);
     const shaft = new THREE.Mesh(
       new THREE.BoxGeometry(0.06, 0.20, 0.06),
       new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 })
@@ -1284,7 +1284,7 @@ class KyushuRailwaySim {
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    const modeStr = this.trainType === 'express' ? '特急ソニック (883系) v2.2' : '普通列車 (各駅停車) v2.2';
+    const modeStr = this.trainType === 'express' ? '特急ソニック (883系) v2.3' : '普通列車 (各駅停車) v2.3';
     ctx.fillStyle = this.trainType === 'express' ? '#38bdf8' : '#4ade80';
     ctx.font = 'bold 18px sans-serif';
     ctx.fillText(modeStr, 728, 40);
